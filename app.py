@@ -282,31 +282,6 @@ def render_explanation(editing, registry):
             st.markdown("\n".join(f"{i}. {step}" for i, step in enumerate(note["steps"], start=1)))
 
 
-def set_presenting(value):
-    st.session_state.presenting = value
-
-
-def render_presentation(editing, registry):
-    """Projector view: big before/after and the explanation; everything else is hidden."""
-    # Hide the sidebar (and its open/close arrow) while presenting.
-    st.html("""<style>
-        [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"] { display: none; }
-    </style>""")
-    st.button("✖ Exit presentation", key="exit_presentation", on_click=set_presenting, args=(False,))
-    if editing is None:
-        st.info("Load a photo and apply an effect first; then the result is shown here, large.")
-        return
-    original, processed = st.columns(2)
-    with original.container(border=True):
-        st.subheader("Before")
-        st.image(editing.original, width="stretch")
-    with processed.container(border=True):
-        st.subheader("After")
-        st.image(editing.current, width="stretch")
-    with st.container(key="presenter"):
-        render_explanation(editing, registry)
-
-
 def go_to(view):
     st.session_state.view = view
 
@@ -374,16 +349,8 @@ def main():
     with st.sidebar:
         editing, filename = render_controls(registry, errors)
 
-    if st.session_state.get("presenting"):
-        render_presentation(editing, registry)
-        return
-    navigation, presenting = st.columns([4, 1], vertical_alignment="center")
-    with navigation:
-        view = st.radio("View", [STUDIO, GAME], horizontal=True, key="view", label_visibility="collapsed")
-    presenting.button("🖥️ Presentation mode", key="start_presentation", on_click=set_presenting,
-                      args=(True,), width="stretch", help="Hide the controls and show the result large.")
+    view = st.radio("View", [STUDIO, GAME], horizontal=True, key="view", label_visibility="collapsed")
     if view == GAME:
-        st.button("← Back to the studio", key="back_to_studio", on_click=go_to, args=(STUDIO,))
         render_painting_game(editing)
     else:
         render_workspace(editing, filename, registry)

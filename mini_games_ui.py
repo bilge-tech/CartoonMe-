@@ -29,11 +29,19 @@ def _board(game):
     return st.session_state.setdefault(f"mg_{game}_board", Scoreboard())
 
 
-def _show_scoreboard(board):
-    score, accuracy, streak = st.columns(3)
-    score.metric("Score", board.score)
-    accuracy.metric("Correct", f"{board.correct} / {board.rounds}")
-    streak.metric("Streak", f"{board.streak} 🔥" if board.streak >= 2 else board.streak)
+def _scoreline(board, round_number):
+    """One compact line instead of three tall metric boxes, so the game fits on one screen."""
+    streak = f" · Streak {board.streak} 🔥" if board.streak >= 2 else ""
+    st.markdown(
+        f"**Round {round_number}** · Score **{board.score}** · Correct {board.correct} / {board.rounds}{streak}"
+    )
+
+
+def _square(image):
+    """Centre-crop to a square (slightly above centre, where faces usually are)."""
+    side = min(image.shape[:2])
+    top, left = (image.shape[0] - side) // 3, (image.shape[1] - side) // 2
+    return image[top:top + side, left:left + side]
 
 
 def _photo_source(editing, key):
@@ -48,19 +56,12 @@ def _game_photo(editing, source):
     return random_sample_photo(_rng())[1]
 
 
-def _show_result(game_round, correct_label, guess_label):
-    if game_round.answer is None:
-        return
-    if game_round.answer == correct_label:
-        st.success(f"Correct! It was **{guess_label}**.")
-    else:
-        st.error(f"Not quite. The answer was **{guess_label}**.")
-
-
 # --- Find the Painting ------------------------------------------------------------------
 
 def _new_painting_round(editing, source):
-    st.session_state.mg_painting_round = new_painting_round(_game_photo(editing, source), _rng())
+    state = st.session_state
+    state.mg_painting_round = new_painting_round(_game_photo(editing, source), _rng())
+    state.mg_painting_count = state.get("mg_painting_count", 0) + 1
 
 
 def _answer_painting(guess):
@@ -79,42 +80,68 @@ def _lab_table(photo, painting, result):
     return rows
 
 
+def _title(key):
+    """"The Kiss (Klimt)" -> "The Kiss": short enough for one line under a thumbnail."""
+    return PAINTINGS[key].split(" (")[0]
+
+
+def _choice_label(game_round, key):
+    if not game_round.solved:
+        return _title(key)
+    if key == game_round.painting:
+        return f"✅ {_title(key)}"
+    return f"❌ {_title(key)}" if key == game_round.answer else _title(key)
+
+
 def render_painting_game(editing):
+    state = st.session_state
     st.subheader("Find the Painting")
-    st.write(
-        "A photo has borrowed the colour palette of a famous painting. "
-        "Which painting did the colours come from?"
-    )
+    st.write("A photo has borrowed the colours of a famous painting. Which painting was it?")
     board = _board("painting")
     source = _photo_source(editing, "mg_painting_source")
-    st.button("New Round", type="primary", key="mg_painting_new",
-              on_click=_new_painting_round, args=(editing, source))
-    _show_scoreboard(board)
+    game_round = state.get("mg_painting_round")
 
-    game_round = st.session_state.get("mg_painting_round")
     if game_round is None:
-        st.caption("Click **New Round** to start.")
+        st.button("Start the game", type="primary", key="mg_painting_new",
+                  on_click=_new_painting_round, args=(editing, source))
         return
 
-    before, after = st.columns(2)
-    before.image(game_round.photo, caption="Original photo", width="stretch")
-    after.image(game_round.result, caption="Recoloured photo", width="stretch")
-
-    st.markdown("**Which painting lent its colours?**")
-    for column, key in zip(st.columns(len(game_round.choices)), game_round.choices):
-        column.image(load_sample("paintings", key, max_side=300), width="stretch")
-        column.button(
-            PAINTINGS[key], key=f"mg_painting_choice_{key}", width="stretch",
-            disabled=game_round.solved, on_click=_answer_painting, args=(key,),
-        )
-
-    _show_result(game_round, game_round.painting, PAINTINGS[game_round.painting])
+    # Top row: score, and once answered, the verdict and the Next button, always on screen.
+    status, next_round = st.columns([3, 1], vertical_alignment="center")
+    with status:
+        _scoreline(board, state.get("mg_painting_count", 1))
+        if game_round.solved:
+            answer = PAINTINGS[game_round.painting]
+            if game_round.answer == game_round.painting:
+                st.markdown(f":green[**✅ Correct! It was {answer}.**]")
+            else:
+                st.markdown(f":red[**❌ Not quite. It was {answer}.**]")
     if game_round.solved:
-        with st.expander("How does it work? (Reinhard colour transfer)", expanded=True):
-            st.write(
-                "The photo is converted to **LAB** (L = brightness, A = green↔red, B = blue↔yellow). "
-                "For each channel: `new = (pixel − photo mean) / photo std × painting std + painting mean`. "
-                "The result's averages now match the painting's:"
-            )
-            painting = load_sample("paintings", game_round.painting, max_side=400)
-            st.dataframe(_lab_table(game_round.photo, painting, game_round.result), hide_index=True)
+        next_round.button("Next painting →", type="primary", key="mg_painting_next",
+                          on_click=_new_painting_round, args=(editing, source), width="stretch")
+    # A new key per round re-mounts the container, which plays the CSS slide-in animation.
+    with st.container(key=f"mg-round-{state.get('mg_painting_count', 1)}"):
+        picture, choices = st.columns([1, 1], gap="large")
+        picture.image(fit_within(game_round.result, 520), caption="Which painting lent its colours?", width=340)
+        with choices:
+            for row in range(0, len(game_round.choices), 2):
+                for column, key in zip(st.columns(2), game_round.choices[row:row + 2]):
+                    column.image(_square(load_sample("paintings", key, max_side=260)), width=140)
+                    column.button(
+                        _choice_label(game_round, key), key=f"mg_painting_choice_{key}", width="stretch",
+                        help=PAINTINGS[key],
+                        disabled=game_round.solved, on_click=_answer_painting, args=(key,),
+                    )
+
+        if game_round.solved:
+            with st.expander("How does it work? (Reinhard colour transfer)"):
+                before, painting_column = st.columns(2)
+                painting = load_sample("paintings", game_round.painting, max_side=400)
+                before.image(game_round.photo, caption="Original photo", width="stretch")
+                painting_column.image(painting, caption=PAINTINGS[game_round.painting], width="stretch")
+                st.write(
+                    "The photo is converted to **LAB** (L = brightness, A = green↔red, B = blue↔yellow). "
+                    "For each channel: `new = (pixel − photo mean) / photo std × painting std + painting mean`. "
+                    "The result's averages now match the painting's:"
+                )
+                st.dataframe(_lab_table(game_round.photo, painting, game_round.result), hide_index=True)

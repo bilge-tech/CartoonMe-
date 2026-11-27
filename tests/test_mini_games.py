@@ -127,6 +127,13 @@ def test_mini_game_tabs_play_in_the_app():
     app.button(key=f"mg_painting_choice_{painting_round.painting}").click().run()
     assert not app.exception
     assert app.session_state.mg_painting_board.score == 100
+    # The correct choice is marked and the next round starts from the button under the choices.
+    assert app.button(key=f"mg_painting_choice_{painting_round.painting}").label.startswith("✅")
+    app.button(key="mg_painting_next").click().run()
+    assert not app.exception
+    assert app.session_state.mg_painting_count == 2
+    assert not app.session_state.mg_painting_round.solved
+    assert app.session_state.mg_painting_board.rounds == 1
 
 
 def test_large_upload_is_downscaled_with_a_notice():
@@ -234,22 +241,5 @@ def test_apply_animates_result_and_explains_the_effect():
     assert any("applied in" in toast.value for toast in app.toast)
     assert any(item.value == "#### 🗣️ How it works" for item in app.markdown)
     app.radio(key="view").set_value("🎮 Find the Painting").run()
-    app.button(key="back_to_studio").click().run()
-    assert app.session_state.view == "🎨 Studio"
-
-
-def test_presentation_mode_hides_controls_and_shows_the_result():
-    from streamlit.testing.v1 import AppTest
-
-    app = AppTest.from_file(APP_FILE, default_timeout=60).run()
-    app.button(key="gallery_cat").click().run()
-    next(button for button in app.button if button.label == "Apply Filter").click().run()
-    app.button(key="start_presentation").click().run()
-    assert app.session_state.presenting and not app.exception
-    labels = {button.label for button in app.main.button}
-    assert "✖ Exit presentation" in labels and "Download PNG" not in labels
-    assert [item.value for item in app.main.subheader] == ["Before", "After"]
-    assert any(item.value == "#### 🗣️ How it works" for item in app.markdown)
-    app.button(key="exit_presentation").click().run()
-    assert not app.session_state.presenting
-    assert [item.value for item in app.main.subheader][:2] == ["Original", "Result"]
+    app.radio(key="view").set_value("🎨 Studio").run()
+    assert not app.exception and app.session_state.view == "🎨 Studio"

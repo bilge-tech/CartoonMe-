@@ -16,7 +16,6 @@ Cartoon Me! is a local, offline interactive photo studio for exploring how class
 - Start without a photo: pick one from the sample gallery, or press **Try it on a sample photo** to load the bundled photo on which the selected effect looks its best. See [docs/FILTER_TECHNIQUES.md](docs/FILTER_TECHNIQUES.md) for a step-by-step explanation of every technique.
 - Stack multiple filters in sequence, review the applied steps, undo, reset the image, or restore default parameters. A short reveal animation and a notification with the processing time mark every new result.
 - **Photo library:** every bundled photo is one click away, on the start screen and in the studio.
-- **Presentation mode:** the 🖥️ button above the studio hides every control and shows only a large before/after view with the explanation, for the projector.
 - **Presenter notes:** under the result, a 🗣️ *How it works* card explains the applied effects in a few plain steps (texts in `presenter_notes.py`).
 - Play the audience game **Find the Painting** with bundled public-domain sample images or your own photo.
 - Download the processed image as PNG or JPEG and inspect its technical analysis. Photos larger than 1600 px are downscaled on upload so filters stay fast.

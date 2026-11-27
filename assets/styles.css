@@ -13,7 +13,7 @@
     padding-bottom: 3rem;
 }
 .studio-header {
-    padding: 1.35rem 1.6rem;
+    padding: .9rem 1.4rem;
     border: 1px solid #49405d;
     border-radius: 1.1rem;
     background: linear-gradient(115deg, #30214b, #232a4b 65%, #39243f);
@@ -21,7 +21,7 @@
 .studio-header h1 {
     margin: .15rem 0 .35rem;
     padding: 0;
-    font-size: clamp(2rem, 5vw, 3.15rem);
+    font-size: clamp(1.8rem, 4vw, 2.4rem);
 }
 .studio-header p {
     margin: 0;
@@ -85,11 +85,13 @@
 @keyframes cm-shine {
     to { transform: translateX(110%); }
 }
-/* Presentation mode: larger text in the explanation card for the projector. */
-.st-key-presenter p, .st-key-presenter li {
-    font-size: 1.25rem;
-    line-height: 1.6;
+/* Find the Painting: each new round slides in from the right. */
+@media (prefers-reduced-motion: no-preference) {
+    [class*="st-key-mg-round-"] {
+        animation: cm-slide-in .45s ease-out;
+    }
 }
-.st-key-presenter h4 {
-    font-size: 1.6rem;
+@keyframes cm-slide-in {
+    from { opacity: 0; transform: translateX(40px); }
+    to { opacity: 1; transform: none; }
 }
