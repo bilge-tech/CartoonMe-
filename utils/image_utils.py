@@ -2,6 +2,7 @@
 
 from io import BytesIO
 
+import cv2
 import numpy as np
 from PIL import Image, ImageOps, UnidentifiedImageError
 
@@ -31,6 +32,22 @@ def load_image(data):
             return np.array(oriented.convert("RGB"), dtype=np.uint8)
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
         raise ValueError("Could not read this image. Upload a valid JPG or PNG photo.") from exc
+
+
+def fit_within(image, max_side):
+    """Shrink an image so its longest side is at most ``max_side`` pixels.
+
+    Area interpolation averages the pixels that merge into each output pixel, which avoids
+    aliasing. Smaller images are returned unchanged (as a copy), so nothing is ever enlarged.
+    """
+    validate_rgb(image)
+    height, width = image.shape[:2]
+    longest = max(height, width)
+    if longest <= max_side:
+        return image.copy()
+    scale = max_side / longest
+    size = (max(1, round(width * scale)), max(1, round(height * scale)))
+    return cv2.resize(image, size, interpolation=cv2.INTER_AREA)
 
 
 def export_image(image, file_format):

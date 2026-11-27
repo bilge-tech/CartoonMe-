@@ -19,9 +19,12 @@ from game import (
 )
 from utils.editing import EditingSession
 from utils.filter_loader import discover_filters
-from utils.image_utils import export_image, load_image
+from utils.image_utils import export_image, fit_within, load_image
+from mini_games_ui import render_color_count_game, render_painting_game, render_year_game
 
 ROOT = Path(__file__).resolve().parent
+# Uploads larger than this are shrunk so filters stay fast during the timed live battle.
+MAX_UPLOAD_SIDE = 1600
 
 
 def sync_upload(uploaded, state):
@@ -34,13 +37,23 @@ def sync_upload(uploaded, state):
     state.upload_identity = identity
     state.editing = None
     state.upload_error = None
+    state.upload_notice = None
     state.sniper_challenge = None
     state.sniper_result = None
     if uploaded is not None:
         try:
-            state.editing = EditingSession(load_image(uploaded.getvalue()))
+            image = load_image(uploaded.getvalue())
         except ValueError as exc:
             state.upload_error = str(exc)
+            return
+        height, width = image.shape[:2]
+        if max(height, width) > MAX_UPLOAD_SIDE:
+            image = fit_within(image, MAX_UPLOAD_SIDE)
+            state.upload_notice = (
+                f"Resized from {width} × {height} to {image.shape[1]} × {image.shape[0]} px "
+                "for faster processing."
+            )
+        state.editing = EditingSession(image)
 
 
 def reset_parameters(filter_id, specs):
@@ -81,6 +94,8 @@ def render_controls(registry, errors):
     sync_upload(uploaded, state)
     if state.get("upload_error"):
         st.error(state.upload_error)
+    if state.get("upload_notice"):
+        st.info(state.upload_notice)
 
     for error in errors:
         st.warning(error)
@@ -357,11 +372,19 @@ def main():
     with st.sidebar:
         editing, filename = render_controls(registry, errors)
 
-    tab_studio, tab_game = st.tabs(["Photo Studio", "Parameter Sniper Game"])
+    tab_studio, tab_game, tab_painting, tab_year, tab_colors = st.tabs([
+        "Photo Studio", "Parameter Sniper Game", "Find the Painting", "Which Year?", "How Many Colours?",
+    ])
     with tab_studio:
         render_workspace(editing, filename, registry)
     with tab_game:
         render_parameter_sniper(editing, registry)
+    with tab_painting:
+        render_painting_game(editing)
+    with tab_year:
+        render_year_game(editing)
+    with tab_colors:
+        render_color_count_game()
 
 
 if __name__ == "__main__":
