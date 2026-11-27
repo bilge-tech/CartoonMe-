@@ -38,3 +38,9 @@
     border: 1px dashed #746497;
     border-radius: .75rem;
 }
+[data-testid="stSidebar"] h3 {
+    margin: 1.1rem 0 .2rem;
+    padding: 0;
+    font-size: 1.05rem;
+    color: #dfb7ff;
+}

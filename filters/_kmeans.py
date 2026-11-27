@@ -1,4 +1,4 @@
-"""K-means colour clustering shared by Paint by Numbers and the "How Many Colours?" game.
+"""K-means colour clustering used by Cartoon Me Pro.
 
 Idea in one sentence: group every pixel with the K "average colours" it is closest to.
 

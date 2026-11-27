@@ -25,3 +25,6 @@ the app is computed live by the filters.
 | `mona_lisa.jpg` | Leonardo da Vinci, *Mona Lisa* | Leonardo da Vinci | Public domain | [Commons](https://commons.wikimedia.org/wiki/File:Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg) |
 | `eiffel_tower.jpg` | Eiffel Tower, Paris | Benh LIEU SONG | Public domain (released by the author) | [Commons](https://commons.wikimedia.org/wiki/File:Tour_Eiffel_Wikimedia_Commons.jpg) |
 | `cat.jpg` | Domestic cat | Alvesgaspar | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | [Commons](https://commons.wikimedia.org/wiki/File:Cat_November_2010-1a.jpg) |
+| `astronaut_jemison.jpg` | Mae Jemison, official portrait of the 1987 astronaut candidate | NASA | Public domain | [Commons](https://commons.wikimedia.org/wiki/File:Mae_Jemison_-_Official_portrait_of_1987_astronaut_candidate.jpg) |
+| `astronaut_chawla.jpg` | Kalpana Chawla in an orange suit | NASA | Public domain | [Commons](https://commons.wikimedia.org/wiki/File:Kalpana_Chawla,_NASA_photo_portrait_in_orange_suit.jpg) |
+| `artemis_crew.jpg` | Artemis II crew portrait | Josh Valcarcel / NASA | Public domain | [Commons](https://commons.wikimedia.org/wiki/File:Artemis_2_Crew_Portrait.jpg) |

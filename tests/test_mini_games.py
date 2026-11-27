@@ -1,28 +1,22 @@
-"""Tests for Painting Palette, Time Machine, Paint by Numbers, k-means, and the mini-games."""
+"""Tests for Cartoon Me Pro, Painting Palette, Time Machine, k-means, and Find the Painting."""
 
 from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
 
-from filters import paint_by_numbers, time_machine
+from filters import cartoon, time_machine
 from filters._color_transfer import lab_statistics, transfer_colors
 from filters._kmeans import kmeans_colors, posterize
-from mini_games import (
-    COLOR_POINTS,
-    COLOR_STAGES,
-    Scoreboard,
-    answer_round,
-    new_color_round,
-    new_painting_round,
-    new_year_round,
-)
+from mini_games import Scoreboard, answer_round, new_painting_round
 from utils.filter_loader import discover_filters
 from utils.image_utils import fit_within
 from utils.samples import PAINTINGS, PHOTOS, available, load_sample
 
 APP_FILE = Path(__file__).resolve().parents[1] / "app.py"
-NEW_IDS = ("painting_palette", "time_machine", "paint_by_numbers")
+SHOW_IDS = ("spider_verse", "ghibli")
+NEW_IDS = ("painting_palette", "time_machine", "cartoon", "cartoon_night", *SHOW_IDS)
 
 
 def photo(seed=3, shape=(64, 80, 3)):
@@ -82,6 +76,9 @@ def test_kmeans_uses_k_colors_sorted_dark_to_light():
 
 
 def test_time_machine_eras_differ_and_strength_zero_is_identity():
+    assert list(time_machine.ERAS) == [
+        "1890s Cyanotype", "1920s Sepia Photo", "1989 Handheld Console", "2020s Anime",
+    ]
     image = photo()
     results = [time_machine.apply(image, era=era) for era in time_machine.ERAS]
     for index, first in enumerate(results):
@@ -91,17 +88,6 @@ def test_time_machine_eras_differ_and_strength_zero_is_identity():
     handheld = time_machine.apply(image, era="1989 Handheld Console")
     palette = {tuple(color) for color in time_machine.HANDHELD_PALETTE}
     assert {tuple(color) for color in handheld.reshape(-1, 3)} <= palette
-
-
-def test_paint_by_numbers_page_has_ink_numbers_and_legend():
-    image = load_sample("photos", "cat", max_side=300)
-    page = paint_by_numbers.apply(image, colors=6)
-    assert page.shape == image.shape
-    ink = np.all(page == paint_by_numbers.INK, axis=2).mean()
-    white = np.all(page == 255, axis=2).mean()
-    assert 0.01 < ink < 0.5 and white > 0.3
-    preview = paint_by_numbers.apply(image, colors=6, mode="Painted Preview", show_legend=False)
-    assert not np.array_equal(page, preview)
 
 
 def test_fit_within_never_enlarges():
@@ -121,20 +107,10 @@ def test_scoreboard_and_rounds():
     with pytest.raises(ValueError):
         answer_round(painting_round, painting_round.painting, board)
 
-    year_round = new_year_round(image, rng, previous="2020s Anime")
-    assert year_round.era != "2020s Anime"
-    wrong = next(era for era in time_machine.ERAS if era != year_round.era)
-    assert not answer_round(year_round, wrong, board)
+    second = new_painting_round(image, rng)
+    wrong = next(key for key in second.choices if key != second.painting)
+    assert not answer_round(second, wrong, board)
     assert (board.score, board.rounds, board.correct, board.streak) == (100, 2, 1, 0)
-
-    color_round = new_color_round(rng)
-    assert color_round.subject in color_round.choices
-    assert color_round.colors == COLOR_STAGES[0]
-    first = color_round.image()
-    assert len(np.unique(first.reshape(-1, 3), axis=0)) <= 2
-    for _ in range(len(COLOR_STAGES) + 2):
-        color_round.reveal_more()
-    assert color_round.points == COLOR_POINTS[-1]
 
 
 def test_mini_game_tabs_play_in_the_app():
@@ -142,25 +118,13 @@ def test_mini_game_tabs_play_in_the_app():
 
     app = AppTest.from_file(APP_FILE, default_timeout=60).run()
     assert not app.exception
-    for key in ("mg_painting_new", "mg_year_new", "mg_color_new"):
-        app.button(key=key).click().run()
-        assert not app.exception
+    app.button(key="mg_painting_new").click().run()
+    assert not app.exception
 
     painting_round = app.session_state.mg_painting_round
     app.button(key=f"mg_painting_choice_{painting_round.painting}").click().run()
     assert not app.exception
     assert app.session_state.mg_painting_board.score == 100
-
-    app.button(key="mg_color_more").click().run()
-    color_round = app.session_state.mg_color_round
-    assert color_round.stage == 1
-    app.button(key=f"mg_color_choice_{color_round.subject}").click().run()
-    assert app.session_state.mg_color_board.score == COLOR_POINTS[1]
-
-    year_round = app.session_state.mg_year_round
-    app.button(key=f"mg_year_choice_{year_round.era}").click().run()
-    assert not app.exception
-    assert app.session_state.mg_year_board.correct == 1
 
 
 def test_large_upload_is_downscaled_with_a_notice():
@@ -174,3 +138,81 @@ def test_large_upload_is_downscaled_with_a_notice():
     assert not app.exception and not app.error
     assert app.session_state.editing.original.shape == (80, 1600, 3)
     assert any("Resized from 2000 × 100 to 1600 × 80" in item.value for item in app.info)
+
+
+def test_cartoon_me_pro_flat_colours_and_ink_lines():
+    image = load_sample("photos", "cat", max_side=300)
+    result = cartoon.apply(image, colors=6, line_strength=0.0)
+    # Without lines, only the k-means colours remain.
+    assert len(np.unique(result.reshape(-1, 3), axis=0)) <= 6
+    inked = cartoon.apply(image, colors=6)
+    darker = (inked.astype(int).sum(axis=2) < result.astype(int).sum(axis=2) - 30).mean()
+    assert 0.005 < darker < 0.4  # Lines cover some, but not most, of the picture.
+
+    # XDoG draws a line along a step edge and leaves flat areas white.
+    step = np.zeros((40, 40), dtype=np.uint8)
+    step[:, 20:] = 200
+    lines = cartoon.xdog_lines(step, 1.4)
+    assert lines[:, :10].min() > 0.99 and lines[:, 30:].min() > 0.99
+    assert lines[:, 15:25].min() < 0.2
+
+
+@pytest.mark.parametrize("filter_id", SHOW_IDS)
+def test_show_styles_react_to_every_setting(filter_id):
+    selected = discover_filters()[0][filter_id]
+    image = load_sample("photos", "astronaut_chawla", max_side=240)
+    for name, spec in selected.metadata["parameters"].items():
+        low = selected.apply(image, **{name: spec["min"]})
+        high = selected.apply(image, **{name: spec["max"]})
+        assert not np.array_equal(low, high), f"{filter_id}.{name} had no effect"
+
+
+def test_cartoon_night_finds_real_skies_only():
+    from filters import cartoon_night
+    from filters._cartoon_tools import flat_regions
+
+    def sky_share(key):
+        image = load_sample("photos", key, max_side=300)
+        labels, centers = flat_regions(image, 10)
+        return cartoon_night.sky_mask(image, labels, centers).mean()
+
+    assert sky_share("eiffel_tower") > 0.5  # A clear blue sky.
+    assert sky_share("cat") > 0.4  # A cloudy sky behind branches.
+    assert sky_share("astronaut_chawla") == 0  # The orange suit and the flag are not sky.
+    assert sky_share("moon_landing") == 0  # Textured lunar ground is not sky.
+
+    tower = load_sample("photos", "eiffel_tower", max_side=300)
+    plain = cartoon_night.apply(tower, stars=0, moon=False)
+    assert not np.array_equal(plain, cartoon_night.apply(tower, stars=200, moon=False))
+    assert not np.array_equal(plain, cartoon_night.apply(tower, stars=0, moon=True))
+    # The night version is much darker than the daytime photo.
+    assert plain.mean() < 0.6 * tower.mean()
+    assert not np.array_equal(cartoon_night.apply(tower, darkness=0.25), cartoon_night.apply(tower, darkness=0.75))
+
+
+def test_categories_gallery_and_sample_button():
+    from streamlit.testing.v1 import AppTest
+
+    from utils.samples import RECOMMENDED_PHOTO
+
+    registry = discover_filters()[0]
+    assert {item.metadata["category"] for item in registry.values()} == {
+        "Course Essentials", "Cartoon Worlds", "Creative Effects",
+    }
+    assert {key for key, item in registry.items() if item.metadata["category"] == "Course Essentials"} == {
+        "cartoon", "sketch", "pixel_art",
+    }
+    assert set(RECOMMENDED_PHOTO) == set(registry)
+
+    app = AppTest.from_file(APP_FILE, default_timeout=60).run()
+    assert "editing" not in app.session_state or app.session_state.editing is None
+    app.button(key="gallery_cat").click().run()
+    assert app.session_state.editing is not None and not app.exception
+
+    app.radio(key="filter_category").set_value("🎬 Cartoon Worlds").run()
+    app.selectbox[0].set_value("cartoon_night").run()
+    app.button(key="try_sample").click().run()
+    assert app.session_state.source_name == "eiffel_tower"
+    next(button for button in app.button if button.label == "Apply Filter").click().run()
+    assert not app.exception
+    assert app.session_state.editing.applied_filters[0].name == "Cartoon Night"

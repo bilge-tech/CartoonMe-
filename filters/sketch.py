@@ -18,6 +18,7 @@ METADATA = {
             "max": 1.0, "default": 1.0, "step": 0.05,
         },
     },
+    "category": "Course Essentials",
     "status": "ready",
 }
 

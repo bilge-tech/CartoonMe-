@@ -23,6 +23,7 @@ METADATA = {
             "max": 1.0, "default": 1.0, "step": 0.05,
         },
     },
+    "category": "Creative Effects",
     # Without the bundled paintings there is nothing to borrow colours from.
     "status": "ready" if _PAINTINGS else "coming_soon",
 }

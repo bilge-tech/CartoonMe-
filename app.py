@@ -11,20 +11,24 @@ from analysis import (
     rgb_channel_means,
     unique_color_count,
 )
-from game import (
-    PRESETS,
-    evaluate_attempt,
-    generate_challenge,
-    prepare_game_image,
-)
+from presets import PRESETS
 from utils.editing import EditingSession
 from utils.filter_loader import discover_filters
 from utils.image_utils import export_image, fit_within, load_image
-from mini_games_ui import render_color_count_game, render_painting_game, render_year_game
+from utils.samples import PHOTOS, RECOMMENDED_PHOTO, available, load_sample
+from mini_games_ui import render_painting_game
 
 ROOT = Path(__file__).resolve().parent
 # Uploads larger than this are shrunk so filters stay fast during the timed live battle.
 MAX_UPLOAD_SIDE = 1600
+# Filter categories in the order they are offered; filters without a category are "Creative".
+CATEGORIES = {
+    "Course Essentials": "⭐ Course Essentials",
+    "Cartoon Worlds": "🎬 Cartoon Worlds",
+    "Creative Effects": "🎨 Creative Effects",
+}
+ALL_EFFECTS = "🗂️ All Effects"
+GALLERY = ("astronaut_chawla", "eiffel_tower", "cat", "astronaut_jemison", "mona_lisa", "artemis_crew")
 
 
 def sync_upload(uploaded, state):
@@ -35,11 +39,10 @@ def sync_upload(uploaded, state):
             state.editing = EditingSession.restore(saved)
         return
     state.upload_identity = identity
+    state.source_name = Path(uploaded.name).stem if uploaded is not None else "photo"
     state.editing = None
     state.upload_error = None
     state.upload_notice = None
-    state.sniper_challenge = None
-    state.sniper_result = None
     if uploaded is not None:
         try:
             image = load_image(uploaded.getvalue())
@@ -56,6 +59,19 @@ def sync_upload(uploaded, state):
         state.editing = EditingSession(image)
 
 
+def use_sample(key):
+    """Load a bundled photo into the editor (button callback, runs before the next rerun)."""
+    state = st.session_state
+    state.editing = EditingSession(load_sample("photos", key, max_side=MAX_UPLOAD_SIDE))
+    state.source_name = key
+    state.upload_error = None
+    state.upload_notice = None
+
+
+def category_of(item):
+    return item.metadata.get("category", "Creative Effects")
+
+
 def reset_parameters(filter_id, specs):
     defaults = {name: spec["default"] for name, spec in specs.items()}
     st.session_state.filter_parameters[filter_id] = defaults
@@ -65,8 +81,6 @@ def reset_parameters(filter_id, specs):
 
 def render_parameters(filter_id, specs, *, key_prefix="parameter", store=None):
     saved = store if store is not None else st.session_state.filter_parameters.setdefault(filter_id, {})
-    if key_prefix == "parameter":
-        st.markdown("**Filter Settings**")
     for name, spec in specs.items():
         key = f"{key_prefix}:{filter_id}:{name}"
         if key not in st.session_state:
@@ -90,42 +104,59 @@ def render_controls(registry, errors):
     state = st.session_state
     if "filter_parameters" not in state:
         state.filter_parameters = {}
-    uploaded = st.file_uploader("Image Upload", type=["jpg", "jpeg", "png"], key="photo")
+
+    st.markdown("### ① Photo")
+    uploaded = st.file_uploader("Upload a JPG or PNG", type=["jpg", "jpeg", "png"], key="photo")
     sync_upload(uploaded, state)
     if state.get("upload_error"):
         st.error(state.upload_error)
     if state.get("upload_notice"):
         st.info(state.upload_notice)
-
     for error in errors:
         st.warning(error)
+
     ready = {key: item for key, item in registry.items() if item.metadata["status"] == "ready"}
     pending = [item.metadata["name"] for item in registry.values() if item.metadata["status"] == "coming_soon"]
     editing = state.get("editing")
-    if ready:
-        filter_id = st.selectbox(
-            "Filters", list(ready), format_func=lambda key: ready[key].metadata["name"],
-        )
-        selected = ready[filter_id]
-        techniques = ", ".join(selected.metadata["techniques"])
-        st.markdown(f"*{selected.metadata['description']}*")
-        if techniques:
-            st.markdown(f"**DIP:** {techniques}")
-        specs = selected.metadata["parameters"]
-        parameters = render_parameters(filter_id, specs)
-        stack = st.checkbox("Stack Filters", key="stack_filters", value=False)
-        st.caption("Enable to apply multiple filters on top of each other.")
-        if st.button("Apply Filter", type="primary", disabled=editing is None, width="stretch"):
-            try:
-                editing.apply(selected, parameters, stack=stack)
-            except Exception as exc:
-                st.error(f"Could not apply {selected.metadata['name']}: {exc}")
-        st.button(
-            "Reset Parameters", on_click=reset_parameters, args=(filter_id, specs),
-            disabled=not specs, width="stretch",
-        )
-    else:
+    if not ready:
         st.info("No filters are available.")
+        return editing, state.get("source_name", "photo")
+
+    st.markdown("### ② Effect")
+    present = [name for name in CATEGORIES if any(category_of(item) == name for item in ready.values())]
+    labels = [CATEGORIES[name] for name in present] + [ALL_EFFECTS]
+    choice = st.radio("Category", labels, key="filter_category")
+    shown = {
+        key: item for key, item in ready.items()
+        if choice == ALL_EFFECTS or CATEGORIES.get(category_of(item)) == choice
+    }
+    filter_id = st.selectbox("Effect", list(shown), format_func=lambda key: shown[key].metadata["name"])
+    selected = shown[filter_id]
+    st.markdown(f"*{selected.metadata['description']}*")
+    if selected.metadata["techniques"]:
+        with st.expander("How it works"):
+            st.markdown("\n".join(f"- {technique}" for technique in selected.metadata["techniques"]))
+    sample = RECOMMENDED_PHOTO.get(filter_id)
+    if sample in available("photos"):
+        st.button(f"🖼️ Try it on a sample photo: {PHOTOS[sample]}", key="try_sample",
+                  on_click=use_sample, args=(sample,), width="stretch")
+
+    specs = selected.metadata["parameters"]
+    st.markdown("### ③ Settings")
+    parameters = render_parameters(filter_id, specs)
+    st.button(
+        "Reset Parameters", on_click=reset_parameters, args=(filter_id, specs),
+        disabled=not specs, width="stretch",
+    )
+
+    st.markdown("### ④ Apply")
+    if st.button("Apply Filter", type="primary", disabled=editing is None, width="stretch"):
+        try:
+            editing.apply(selected, parameters, stack=stack_enabled())
+        except Exception as exc:
+            st.error(f"Could not apply {selected.metadata['name']}: {exc}")
+    st.checkbox("Stack Filters", key="stack_filters", value=False)
+    st.caption("Enable to apply multiple filters on top of each other.")
 
     has_history = editing is not None and bool(editing.history)
     undo, reset = st.columns(2)
@@ -140,7 +171,11 @@ def render_controls(registry, errors):
             for name in pending:
                 st.write(name)
 
-    return editing, Path(uploaded.name).stem if uploaded is not None else "photo"
+    return editing, state.get("source_name", "photo")
+
+
+def stack_enabled():
+    return bool(st.session_state.get("stack_filters", False))
 
 
 def render_analysis(editing):
@@ -210,41 +245,50 @@ def render_history(editing, *, include_timing=False):
 
 def render_presets(editing, registry):
     ready = {key: item for key, item in registry.items() if item.metadata["status"] == "ready"}
-    available = {
+    available_presets = {
         name: steps for name, steps in PRESETS.items()
         if all(filter_id in ready for filter_id, _ in steps)
     }
-    if not available:
+    if not available_presets:
         return
-    with st.expander("Quick Presets (Live Battle)"):
-        cols = st.columns(len(available))
-        for col, (preset_name, steps) in zip(cols, available.items()):
-            chain = " → ".join(ready[fid].metadata["name"].replace(" Effect", "").replace(" Filter", "") for fid, _ in steps)
-            if col.button(preset_name, help=chain, disabled=editing is None, width="stretch"):
-                try:
-                    for idx, (fid, params) in enumerate(steps):
-                        editing.apply(ready[fid], params, stack=(idx > 0))
-                    st.rerun()
-                except Exception as exc:
-                    st.error(f"Could not apply preset {preset_name}: {exc}")
+    st.markdown("**⚡ Quick Styles** — one click, several filters (handy in the live battle)")
+    cols = st.columns(len(available_presets))
+    for col, (preset_name, steps) in zip(cols, available_presets.items()):
+        chain = " → ".join(ready[fid].metadata["name"].replace(" Effect", "") for fid, _ in steps)
+        if col.button(preset_name, help=chain, disabled=editing is None, width="stretch"):
+            try:
+                for idx, (fid, params) in enumerate(steps):
+                    editing.apply(ready[fid], params, stack=(idx > 0))
+                st.rerun()
+            except Exception as exc:
+                st.error(f"Could not apply preset {preset_name}: {exc}")
+
+
+def render_gallery():
+    """Empty state: pick a bundled photo to start right away."""
+    st.markdown("#### 👋 Start by uploading a photo in the sidebar — or pick one of these:")
+    photos = [key for key in GALLERY if key in available("photos")]
+    for column, key in zip(st.columns(len(photos)), photos):
+        photo = load_sample("photos", key, max_side=320)
+        side = min(photo.shape[:2])
+        top, left = (photo.shape[0] - side) // 3, (photo.shape[1] - side) // 2
+        column.image(photo[top:top + side, left:left + side], caption=PHOTOS[key], width="stretch")
+        column.button("Use this photo", key=f"gallery_{key}", on_click=use_sample, args=(key,), width="stretch")
 
 
 def render_workspace(editing, filename, registry):
-    original, processed = st.columns(2)
-    original_image = editing.original if editing is not None else None
-    processed_image = editing.current if editing is not None else None
-    for column, title, image, hint in (
-        (original, "Original Image", original_image, "Upload a JPG or PNG to start editing."),
-        (processed, "Processed Image", processed_image, "Your edits will appear here."),
-    ):
-        with column.container(border=True):
-            st.subheader(title)
-            if image is None:
-                st.info(hint)
-            else:
+    if editing is None:
+        render_gallery()
+    else:
+        original, processed = st.columns(2)
+        for column, title, image in (
+            (original, "Original", editing.original),
+            (processed, "Result", editing.current),
+        ):
+            with column.container(border=True):
+                st.subheader(title)
                 st.image(image, width="stretch")
 
-    if editing is not None:
         png, jpg = st.columns(2)
         for column, label, extension, fmt, mime in (
             (png, "Download PNG", "png", "PNG", "image/png"),
@@ -255,107 +299,13 @@ def render_workspace(editing, filename, registry):
                 file_name=f"{filename}-processed.{extension}", mime=mime,
                 on_click="ignore", width="stretch",
             )
-
-    render_presets(editing, registry)
+        render_presets(editing, registry)
 
     st.subheader("Applied Filters")
     render_history(editing)
 
     with st.expander("Technical Analysis"):
         render_analysis(editing)
-
-
-def render_parameter_sniper(editing, registry):
-    state = st.session_state
-    st.subheader("Parameter Sniper — Match the Target Image")
-    st.write(
-        "Reverse-engineer the hidden DIP filter settings to match the target image. "
-        "Your score combines Structural Similarity (SSIM, 70%) and Grayscale Histogram Similarity (30%)."
-    )
-
-    if editing is None:
-        st.info("Upload a JPG or PNG photo in the left sidebar to play Parameter Sniper.")
-        return
-
-    ready = {key: item for key, item in registry.items() if item.metadata["status"] == "ready"}
-    if not ready:
-        st.info("No ready filters available for the game.")
-        return
-
-    best_score = state.get("sniper_best_score", 0.0)
-    rounds_played = state.get("sniper_rounds", 0)
-    ctrl_left, ctrl_mid, ctrl_right = st.columns([2, 1, 1])
-    difficulty = ctrl_left.radio(
-        "Difficulty",
-        ["Easy (Filter Shown)", "Hard (Filter Hidden)"],
-        horizontal=True,
-        key="sniper_difficulty",
-    )
-    if ctrl_mid.button("Start New Round", type="primary", width="stretch"):
-        game_img = prepare_game_image(editing.original, max_side=600)
-        mode = "Easy" if difficulty.startswith("Easy") else "Hard"
-        state.sniper_game_image = game_img
-        state.sniper_challenge = generate_challenge(game_img, ready, difficulty=mode)
-        state.sniper_result = None
-        state.sniper_params = {}
-        # Clear previous round slider keys so new round starts from defaults.
-        for key in [k for k in state if k.startswith("sniper:")]:
-            del state[key]
-        st.rerun()
-    ctrl_right.metric("Best Score", f"{best_score:.1f} / 100", delta=f"{rounds_played} rounds", delta_color="off")
-
-    challenge = state.get("sniper_challenge")
-    if challenge is None:
-        st.caption("Click **Start New Round** to generate a secret target image from your uploaded photo.")
-        return
-
-    game_img = state.sniper_game_image
-    if challenge.difficulty == "Easy":
-        chosen_id = challenge.filter_id
-        st.markdown(f"**Target Filter:** `{challenge.filter_name}` — tune the parameters below to match the target.")
-    else:
-        chosen_id = st.selectbox(
-            "Guess the Filter",
-            list(ready),
-            format_func=lambda key: ready[key].metadata["name"],
-            key="sniper_filter_guess",
-        )
-
-    chosen_filter = ready[chosen_id]
-    sniper_store = state.setdefault("sniper_params", {}).setdefault(chosen_id, {})
-    attempt_params = render_parameters(
-        chosen_id, chosen_filter.metadata["parameters"],
-        key_prefix="sniper", store=sniper_store,
-    )
-    candidate_img = chosen_filter.apply(game_img.copy(), **attempt_params)
-
-    target_col, attempt_col = st.columns(2)
-    with target_col.container(border=True):
-        st.subheader("Secret Target")
-        st.image(challenge.target_image, width="stretch")
-    with attempt_col.container(border=True):
-        st.subheader("Your Live Attempt")
-        st.image(candidate_img, width="stretch")
-
-    if st.button("Submit Attempt", type="primary", width="stretch"):
-        result = evaluate_attempt(challenge, candidate_img, chosen_id)
-        state.sniper_result = result
-        state.sniper_rounds = state.get("sniper_rounds", 0) + 1
-        state.sniper_best_score = max(state.get("sniper_best_score", 0.0), result.score)
-
-    result = state.get("sniper_result")
-    if result is not None:
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Match Score", f"{result.score:.1f} / 100")
-        m2.metric("Rating", result.rating)
-        m3.metric("SSIM", f"{result.ssim:.3f}")
-        m4.metric("Histogram Match", f"{result.histogram_similarity:.1f}%")
-
-        secret_summary = ", ".join(f"{k}={v}" for k, v in challenge.secret_params.items())
-        if result.matched_filter:
-            st.success(f"Filter matched! Secret target: **{challenge.filter_name}** ({secret_summary})")
-        else:
-            st.warning(f"Filter mismatch. Secret target was **{challenge.filter_name}** ({secret_summary})")
 
 
 def main():
@@ -365,26 +315,18 @@ def main():
         <header class="studio-header">
             <p class="studio-label">Creative Photo Studio</p>
             <h1>Cartoon Me!</h1>
-            <p>Transform your photos with classical digital image processing filters and test your eye in Parameter Sniper.</p>
+            <p>Upload a photo, pick an effect, press <b>Apply</b>. Every effect is pure classical image processing.</p>
         </header>
     """)
     registry, errors = discover_filters()
     with st.sidebar:
         editing, filename = render_controls(registry, errors)
 
-    tab_studio, tab_game, tab_painting, tab_year, tab_colors = st.tabs([
-        "Photo Studio", "Parameter Sniper Game", "Find the Painting", "Which Year?", "How Many Colours?",
-    ])
+    tab_studio, tab_painting = st.tabs(["Photo Studio", "Find the Painting"])
     with tab_studio:
         render_workspace(editing, filename, registry)
-    with tab_game:
-        render_parameter_sniper(editing, registry)
     with tab_painting:
         render_painting_game(editing)
-    with tab_year:
-        render_year_game(editing)
-    with tab_colors:
-        render_color_count_game()
 
 
 if __name__ == "__main__":

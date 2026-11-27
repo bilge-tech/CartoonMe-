@@ -4,15 +4,18 @@ CS4007 Digital Image Processing – Fall 2026
 
 ## Project Overview
 
-Cartoon Me! is a local, offline interactive photo studio for exploring how classical digital image processing transforms photographs. Users can upload any photograph, apply single or stacked artistic filters with adjustable parameters, inspect quantitative DIP metrics, and play **Parameter Sniper** to reverse-engineer hidden filter settings.
+Cartoon Me! is a local, offline interactive photo studio for exploring how classical digital image processing transforms photographs. Users can upload any photograph, apply single or stacked artistic filters with adjustable parameters, inspect quantitative DIP metrics, and play **Find the Painting**.
 
 ## Features
 
 - Upload JPG, JPEG, or PNG photos and compare the original and processed images side by side.
-- Apply 12 classical DIP filters with adjustable parameters: **Cartoon**, **Pencil Sketch**, **Pixel Art**, **Sepia**, **Pop Art**, **Oil Painting (Kuwahara)**, **Neon Glow**, **Miniature (Tilt-Shift)**, **Glitch**, **Painting Palette**, **Time Machine**, and **Paint by Numbers**.
+- Apply 10 classical DIP filters, grouped into three categories:
+  - **Course Essentials** (the course's required effects): Cartoon Me Pro, Pencil Sketch, Pixel Art.
+  - **Cartoon Worlds**: Cartoon Night, Spider-Verse Comic, Studio Ghibli.
+  - **Creative Effects**: Painting Palette, Time Machine, Neon Glow, Pop Art.
+- Start without a photo: pick one from the sample gallery, or press **Try it on a sample photo** to load the bundled photo on which the selected effect looks its best. See [docs/FILTER_TECHNIQUES.md](docs/FILTER_TECHNIQUES.md) for a step-by-step explanation of every technique.
 - Stack multiple filters in sequence or apply one-click **Quick Presets** for timed live-competition workflows. Review applied steps, undo, reset the image, or restore default parameters.
-- Play **Parameter Sniper** (Easy or Hard mode) to match a hidden target image and receive a real-time DIP similarity score (SSIM + Histogram Similarity).
-- Play three audience mini-games — **Find the Painting**, **Which Year?**, and **How Many Colours?** — with bundled public-domain sample images.
+- Play the audience game **Find the Painting** with bundled public-domain sample images or your own photo.
 - Download the processed image as PNG or JPEG and inspect its technical analysis. Photos larger than 1600 px are downscaled on upload so filters stay fast.
 
 ## Technologies
@@ -53,21 +56,20 @@ Open the local address printed by Streamlit, usually `http://localhost:8501`. To
 │   └── styles.css
 ├── filters/
 │   ├── __init__.py
+│   ├── _cartoon_tools.py
 │   ├── _color_transfer.py
 │   ├── _kmeans.py
 │   ├── _quantization.py
 │   ├── _template.py
 │   ├── cartoon.py
-│   ├── glitch.py
-│   ├── miniature.py
+│   ├── cartoon_night.py
+│   ├── ghibli.py
 │   ├── neon_glow.py
-│   ├── oil_painting.py
-│   ├── paint_by_numbers.py
 │   ├── painting_palette.py
 │   ├── pixel_art.py
 │   ├── pop_art.py
-│   ├── sepia.py
 │   ├── sketch.py
+│   ├── spider_verse.py
 │   └── time_machine.py
 ├── test_images/
 │   └── .gitkeep
@@ -85,9 +87,9 @@ Open the local address printed by Streamlit, usually `http://localhost:8501`. To
 │   └── samples.py
 ├── analysis.py
 ├── app.py
-├── game.py
 ├── mini_games.py
 ├── mini_games_ui.py
+├── presets.py
 ├── README.md
 └── requirements.txt
 ```
@@ -95,9 +97,9 @@ Open the local address printed by Streamlit, usually `http://localhost:8501`. To
 - `app.py`, `assets/`, and `.streamlit/` contain the interface, styles, and local server settings.
 - `filters/` contains one module per classical DIP filter. Underscore-prefixed files provide shared quantization and a starting template.
 - `utils/` handles dynamic filter discovery, image I/O, and bounded editing history.
-- `analysis.py` computes grayscale histograms, unique color count, edge density, RGB channel means, and SSIM/histogram similarity.
-- `game.py` implements the **Parameter Sniper** game logic and curated **Quick Presets**.
-- `mini_games.py` holds the rules and scoring of the three mini-games; `mini_games_ui.py` draws their tabs.
+- `analysis.py` computes grayscale histograms, unique color count, edge density, and RGB channel means.
+- `presets.py` lists the curated **Quick Presets**.
+- `mini_games.py` holds the rules and scoring of Find the Painting; `mini_games_ui.py` draws its tab.
 - `assets/samples/` contains redistributable sample paintings and photos; `utils/samples.py` loads them.
 - `tests/` contains automated unit and Streamlit `AppTest` integration tests.
 
@@ -105,37 +107,26 @@ Open the local address printed by Streamlit, usually `http://localhost:8501`. To
 
 | Filter | Classical DIP Algorithm | Adjustable Parameters |
 | --- | --- | --- |
-| Cartoon Effect | Bilateral smoothing preserves edges, uniform RGB quantization flattens colors, and Canny edge detection overlays dark outlines, thickened by morphological dilation. | Smoothing Strength, Edge Threshold, Color Levels per Channel, Line Thickness |
+| Cartoon Me Pro | Repeated bilateral smoothing removes texture, k-means clustering repaints the photo with K of its own colours, and XDoG (eXtended Difference of Gaussians) draws ink outlines that are multiplied onto the flat colours. | Smoothing Passes, Number of Colours, Line Thickness, Line Strength |
+| Cartoon Night | Turns a daytime photo into an animated-film night: flat k-means regions recoloured with a dark blue night palette, the sky (smooth blue or white areas connected to the top edge, found with connected components and a Sobel texture test) replaced by a navy gradient with outlined stars and a moon placed by the distance transform, warm compact light patches glowing with a Gaussian halo, and XDoG ink lines. | Night Darkness, Number of Stars, Show Moon |
+| Spider-Verse Comic | Vivid flat k-means regions, a 45° halftone dot screen sized by local darkness, hatching in deep shadows, thick XDoG ink (erosion), and red/blue print misregistration. | Number of Colours, Halftone Dot Size, Print Offset |
+| Studio Ghibli | Two passes of mean-shift filtering, LAB shadow lift and warm light, extra saturation for blue sky hues, thin brown XDoG lines, and a subtle paper texture. | Paint Softness, Line Strength |
 | Pencil Sketch Effect | Grayscale conversion, intensity inversion, Gaussian blur, color-dodge intensity transform, and weighted blending. | Blur Strength, Sketch Intensity |
 | Pixel Art Effect | Area interpolation downsampling, uniform RGB color quantization, and nearest-neighbor upsampling. | Pixel Size, Color Levels per Channel |
-| Sepia Filter | Explicit 3×3 RGB color matrix transform, linear blending with original, brightness scaling, and clipping. | Sepia Intensity, Brightness |
 | Pop Art Effect | Contrast stretching, discrete luminance quantization, bold RGB palette mapping, Canny contours, and optional 2×2 Warhol tiling. | Tone Levels, Layout, Outline Strength |
-| Oil Painting Effect | Vectorized 4-quadrant Kuwahara filter (`cv2.boxFilter` local mean & variance minimization) with HSV saturation boost. | Brush Radius, Color Richness |
 | Neon Glow Effect | Sobel gradient magnitude edge detection, morphological dilation, Gaussian halo blur, HSV boost, and additive blending. | Glow Spread, Edge Brightness, Background Visibility |
-| Miniature (Tilt-Shift) Effect | HSV toy-color saturation boost, two-pass Gaussian blur, smoothstep vertical focus-band mask, and alpha blending. | Focus Band Position, Blur Strength, Toy Color Boost |
-| Glitch Effect | Horizontal RGB chromatic channel shift, deterministic seeded scanline slice displacement, and CRT scanline modulation. | RGB Channel Shift, Slice Distortion, Scanline Darkness |
 | Painting Palette | Reinhard colour transfer: convert to LAB, then match each channel's mean and standard deviation to a bundled painting. | Painting, Colour Strength |
-| Time Machine | Four era recipes: sepia tint + film grain + vignette (1920s), desaturation + tone curve + warm cast (1970s), downsampling + Bayer dithering + 4-colour palette (1989), bilateral smoothing + saturation boost + adaptive-threshold lines (2020s). | Era, Era Strength |
-| Paint by Numbers | Bilateral smoothing, k-means colour clustering, median filtering of the label map, boundary detection, connected components, and distance-transform number placement. | Number of Paints, Region Cleanup, Mode, Show Paint Legend |
+| Time Machine | Four eras, each reusing one of our filters: gradient map to Prussian blue (1890s Cyanotype), sepia colour matrix + film grain + vignette (1920s), Pixel Art steps + Bayer dithering + 4-colour palette (1989 Handheld), Cartoon Me Pro with 8 colours (2020s Anime). | Era, Era Strength |
 
 ## Stack Filters & Quick Presets
 
-With **Stack Filters** off (default), **Apply Filter** starts from the original image. With it on, **Apply Filter** chains the effect onto the current processed image. **Quick Presets (Live Battle)** provides four one-click multi-filter combinations (*Comic Noir*, *Cyber Arcade*, *Toy Warhol*, *Oil Glitch*) for rapid exploration during timed live challenges.
+With **Stack Filters** off (default), **Apply Filter** starts from the original image. With it on, **Apply Filter** chains the effect onto the current processed image. **Quick Styles** provides four one-click multi-filter combinations (*Comic Noir*, *Cyber Arcade*, *Starry Toon*, *Wave Sketchbook*) for rapid exploration during timed live challenges.
 
-## Parameter Sniper (Interactive Game)
+## Find the Painting (Audience Game)
 
-In the **Parameter Sniper Game** tab, the app downscales the uploaded photo (max 600 px) for instant responsiveness and generates a secret target using a random ready filter and random parameters.
-- **Easy mode:** The filter name is revealed; players tune the sliders to reproduce the target.
-- **Hard mode:** Both the filter and parameters are hidden.
-- Submitting computes a real 0–100 DIP similarity score combining **SSIM (70%)** and **Grayscale Histogram Similarity (30%)**, then reveals the secret target settings.
-
-## Mini-Games
-
-Each tab has its own scoreboard (score, correct answers, streak). Challenge images are computed live from the bundled samples or from the uploaded photo.
+The tab keeps a scoreboard (score, correct answers, streak). Challenge images are computed live from the bundled samples or from the uploaded photo.
 
 - **Find the Painting:** a photo is recoloured with one painting's palette; pick the painting among four. The answer reveals the LAB statistics before and after.
-- **Which Year?:** the Time Machine restyles a photo; guess the era. The answer reveals the processing recipe.
-- **How Many Colours?:** a sample photo is shown with only 2 k-means colours; reveal 3, 4, 6 … 16 colours and name it as early as possible (100 points at 2 colours, 10 at 16).
 
 Sample image sources and licences are listed in [assets/samples/CREDITS.md](assets/samples/CREDITS.md).
 
@@ -145,13 +136,13 @@ The Technical Analysis panel compares original and processed images using:
 - Normalized **Grayscale Intensity Histogram** (0–255, % of pixels), mean intensity shift, and L1/2 histogram distance.
 - **Unique Color Count** (verifies color quantization reduction).
 - **Edge Density (%)** via Canny edge detection.
-- **RGB Channel Means** (captures color-tone transformations such as Sepia, Pop Art, and Miniature).
+- **RGB Channel Means** (captures color-tone transformations such as Time Machine and Pop Art).
 - Image dimensions and per-step / total filter execution time (ms).
 
 ## How to Add a New Filter
 
 1. Copy [filters/_template.py](filters/_template.py) to a new module in `filters/` (e.g., `filters/negative.py`).
-2. Define `METADATA` (`id`, `name`, `description`, `techniques`, `parameters`, `status: "ready"`) and `apply(image, ...)`.
+2. Define `METADATA` (`id`, `name`, `description`, `techniques`, `parameters`, `category`, `status: "ready"`) and `apply(image, ...)`. `category` is one of `Course Essentials`, `Cartoon Worlds` or `Creative Effects` (filters without one appear under Creative Effects). Optionally add the filter's best sample photo to `RECOMMENDED_PHOTO` in `utils/samples.py`.
 3. Accept a nonempty RGB `uint8` NumPy array `(height, width, 3)`, leave the input untouched, and return a new RGB `uint8` array of the same shape. Keep Streamlit and file I/O out of filter modules.
 4. Restart Streamlit — `utils/filter_loader.py` discovers the module and generates its UI controls automatically without editing `app.py`.
 

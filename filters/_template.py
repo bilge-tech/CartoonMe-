@@ -13,6 +13,7 @@ METADATA = {
             "max": 1.0, "default": 1.0, "step": 0.05,
         },
     },
+    "category": "Creative Effects",
     "status": "ready",
 }
 

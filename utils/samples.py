@@ -28,6 +28,9 @@ PHOTOS = {
     "mona_lisa": "Mona Lisa",
     "eiffel_tower": "Eiffel Tower",
     "cat": "Cat",
+    "astronaut_jemison": "Astronaut Mae Jemison",
+    "astronaut_chawla": "Astronaut Kalpana Chawla",
+    "artemis_crew": "Artemis II Crew",
 }
 
 _GROUPS = {"paintings": PAINTINGS, "photos": PHOTOS}
@@ -60,3 +63,18 @@ def painting_key(display_name):
         if name == display_name:
             return key
     raise KeyError(f"Unknown painting: {display_name!r}")
+
+
+# The bundled photo on which each filter looks its best ("Try it on a sample photo").
+RECOMMENDED_PHOTO = {
+    "cartoon": "astronaut_chawla",
+    "sketch": "einstein",
+    "pixel_art": "cat",
+    "cartoon_night": "eiffel_tower",
+    "spider_verse": "astronaut_jemison",
+    "ghibli": "eiffel_tower",
+    "painting_palette": "blue_marble",
+    "time_machine": "moon_landing",
+    "neon_glow": "artemis_crew",
+    "pop_art": "mona_lisa",
+}

@@ -1,4 +1,4 @@
-"""Streamlit screens for the three audience mini-games (rules live in mini_games.py).
+"""Streamlit screen for the Find the Painting game (rules live in mini_games.py).
 
 Only buttons and radios are used here, so the sidebar's widget order stays unchanged.
 """
@@ -7,19 +7,15 @@ import numpy as np
 import streamlit as st
 
 from filters._color_transfer import lab_statistics
-from filters.time_machine import ERAS
 from mini_games import (
-    COLOR_STAGES,
     GAME_SIDE,
     Scoreboard,
     answer_round,
-    new_color_round,
     new_painting_round,
-    new_year_round,
     random_sample_photo,
 )
 from utils.image_utils import fit_within
-from utils.samples import PAINTINGS, PHOTOS, load_sample
+from utils.samples import PAINTINGS, load_sample
 
 SAMPLE = "Sample photo"
 UPLOADED = "My uploaded photo"
@@ -122,97 +118,3 @@ def render_painting_game(editing):
             )
             painting = load_sample("paintings", game_round.painting, max_side=400)
             st.dataframe(_lab_table(game_round.photo, painting, game_round.result), hide_index=True)
-
-
-# --- Which Year? ------------------------------------------------------------------------
-
-def _new_year_round(editing, source):
-    previous = st.session_state.get("mg_year_round")
-    st.session_state.mg_year_round = new_year_round(
-        _game_photo(editing, source), _rng(), previous=previous.era if previous else None,
-    )
-
-
-def _answer_year(guess):
-    answer_round(st.session_state.mg_year_round, guess, _board("year"))
-
-
-def render_year_game(editing):
-    st.subheader("Which Year?")
-    st.write("The Time Machine sent this photo to another decade. Which era is it from?")
-    board = _board("year")
-    source = _photo_source(editing, "mg_year_source")
-    st.button("New Round", type="primary", key="mg_year_new",
-              on_click=_new_year_round, args=(editing, source))
-    _show_scoreboard(board)
-
-    game_round = st.session_state.get("mg_year_round")
-    if game_round is None:
-        st.caption("Click **New Round** to start.")
-        return
-
-    st.image(game_round.result, width=GAME_SIDE)
-    for column, era in zip(st.columns(len(ERAS)), ERAS):
-        column.button(era, key=f"mg_year_choice_{era}", width="stretch",
-                      disabled=game_round.solved, on_click=_answer_year, args=(era,))
-
-    _show_result(game_round, game_round.era, game_round.era)
-    if game_round.solved:
-        with st.expander("How did we make it?", expanded=True):
-            steps = " → ".join(ERAS[game_round.era][1])
-            st.markdown(f"**{game_round.era}:** {steps}")
-            st.image(game_round.photo, caption="Before the Time Machine", width=300)
-
-
-# --- How Many Colours? ------------------------------------------------------------------
-
-def _new_color_round():
-    previous = st.session_state.get("mg_color_round")
-    st.session_state.mg_color_round = new_color_round(_rng(), previous=previous.subject if previous else None)
-
-
-def _reveal_more():
-    st.session_state.mg_color_round.reveal_more()
-
-
-def _answer_color(guess):
-    game_round = st.session_state.mg_color_round
-    answer_round(game_round, guess, _board("color"), points=game_round.points)
-
-
-def render_color_count_game():
-    st.subheader("How Many Colours?")
-    st.write(
-        "The picture starts with only 2 colours. Add colours one step at a time and name it "
-        "as early as you can: fewer colours means more points."
-    )
-    board = _board("color")
-    st.button("New Round", type="primary", key="mg_color_new", on_click=_new_color_round)
-    _show_scoreboard(board)
-
-    game_round = st.session_state.get("mg_color_round")
-    if game_round is None:
-        st.caption("Click **New Round** to start.")
-        return
-
-    picture, controls = st.columns([3, 2])
-    picture.image(game_round.image(), caption=f"Only {game_round.colors} colours", width="stretch")
-    with controls:
-        last_stage = game_round.stage == len(COLOR_STAGES) - 1
-        st.metric("Points for a correct answer", game_round.points)
-        st.button("Reveal More Colours", key="mg_color_more", width="stretch",
-                  disabled=game_round.solved or last_stage, on_click=_reveal_more)
-        st.markdown("**What is it?**")
-        for key in game_round.choices:
-            st.button(PHOTOS[key], key=f"mg_color_choice_{key}", width="stretch",
-                      disabled=game_round.solved, on_click=_answer_color, args=(key,))
-
-    _show_result(game_round, game_round.subject, PHOTOS[game_round.subject])
-    if game_round.solved:
-        with st.expander("How does it work? (k-means colour clustering)", expanded=True):
-            st.write(
-                f"K-means grouped all pixels into **{game_round.colors}** clusters and painted every "
-                "pixel with its cluster's average colour. With few clusters only the big light/dark "
-                "shapes survive; more clusters bring back detail."
-            )
-            st.image(game_round.photo, caption="All colours", width=300)

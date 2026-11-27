@@ -4,42 +4,16 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from filters import sepia
+from filters import sketch
 from utils.editing import EditingSession
 from utils.filter_loader import Filter, discover_filters
 
 APP_FILE = Path(__file__).resolve().parents[1] / "app.py"
 
 
-def test_sepia_coefficients_and_contract():
-    original = np.array([[[100, 150, 200], [255, 255, 255]]], dtype=np.uint8)
-    saved = original.copy()
-    result = sepia.apply(original)
-
-    np.testing.assert_array_equal(result, [[[192, 171, 134], [255, 255, 239]]])
-    np.testing.assert_array_equal(original, saved)
-    assert result.dtype == np.uint8
-    assert result.shape == original.shape
-    assert not np.shares_memory(result, original)
-
-
-def test_sepia_parameter_endpoints():
-    photo = np.array([[[0, 200, 100], [240, 200, 0]]], dtype=np.uint8)
-    np.testing.assert_array_equal(sepia.apply(photo, intensity=0), photo)
-    np.testing.assert_array_equal(
-        sepia.apply(photo, intensity=0, brightness=0.5), [[[0, 100, 50], [120, 100, 0]]]
-    )
-    np.testing.assert_array_equal(
-        sepia.apply(photo, intensity=0, brightness=1.5), [[[0, 255, 150], [255, 255, 0]]]
-    )
-    with pytest.raises(ValueError):
-        sepia.apply(photo, intensity=1.1)
-
-
 def test_filter_discovery():
     registry, errors = discover_filters()
     assert not errors
-    assert registry["sepia"].metadata["status"] == "ready"
     for filter_id in ("cartoon", "sketch", "pixel_art"):
         assert registry[filter_id].metadata["status"] == "ready"
     assert "example_negative" not in registry
@@ -96,17 +70,17 @@ def test_required_filters_in_the_app(filename):
             "Enable to apply multiple filters on top of each other.",
         ]
         if filter_id == "cartoon":
-            app.slider[0].set_value(50).run()
+            app.slider[0].set_value(2).run()
             assert not app.exception
             assert not app.session_state.editing.history
-        params = {"smoothing": 50} if filter_id == "cartoon" else {}
+        params = {"smoothing": 2} if filter_id == "cartoon" else {}
         expected = registry[filter_id].apply(expected, **params)
         next(button for button in app.button if button.label == "Apply Filter").click().run()
         assert not app.error and not app.exception
         np.testing.assert_array_equal(app.session_state.editing.current, expected)
 
     assert [edit.name for edit in app.session_state.editing.applied_filters] == [
-        "Cartoon Effect", "Pencil Sketch Effect", "Pixel Art Effect",
+        "Cartoon Me Pro", "Pencil Sketch Effect", "Pixel Art Effect",
     ]
     assert all(edit.processing_seconds > 0 for edit in app.session_state.editing.history)
     assert any("Histogram distance" in item.value for item in app.markdown)
@@ -133,13 +107,15 @@ def test_discovery_adds_new_filter_and_survives_broken_modules(tmp_path, monkeyp
     importlib.invalidate_caches()
     registry, errors = discover_filters()
 
-    assert {"test_filter", "sepia"} <= registry.keys()
+    assert {"test_filter", "sketch"} <= registry.keys()
     assert len(errors) == 2
     assert any("test_broken.py" in error and "broken fixture" in error for error in errors)
     assert any("test_incomplete.py" in error for error in errors)
 
     app = AppTest.from_file(APP_FILE, default_timeout=20).run()
-    assert {"Sepia Filter", "Test Filter"} <= set(app.selectbox[0].options)
+    # Filters are grouped by category; the synthetic filter has none, so look in All Effects.
+    app.radio(key="filter_category").set_value("🗂️ All Effects").run()
+    assert {"Pencil Sketch Effect", "Test Filter"} <= set(app.selectbox[0].options)
     app.selectbox[0].set_value("test_filter").run()
     assert not app.exception
     assert app.slider[0].value == 2
@@ -151,13 +127,13 @@ def test_discovery_adds_new_filter_and_survives_broken_modules(tmp_path, monkeyp
 def test_sequential_history_undo_and_reset():
     original = np.full((3, 7, 3), 100, dtype=np.uint8)
     editing = EditingSession(original)
-    selected = Filter(sepia.METADATA, sepia.apply)
-    first = {"intensity": 1.0, "brightness": 1.0}
-    second = {"intensity": 0.5, "brightness": 0.5}
+    selected = Filter(sketch.METADATA, sketch.apply)
+    first = {"blur_strength": 15, "intensity": 1.0}
+    second = {"blur_strength": 5, "intensity": 0.5}
     editing.apply(selected, first)
-    expected_first = sepia.apply(original, **first)
+    expected_first = sketch.apply(original, **first)
     editing.apply(selected, second, stack=True)
-    np.testing.assert_array_equal(editing.current, sepia.apply(expected_first, **second))
+    np.testing.assert_array_equal(editing.current, sketch.apply(expected_first, **second))
     assert [entry.parameters for entry in editing.history] == [first, second]
     first["intensity"] = 0
     assert editing.history[0].parameters["intensity"] == 1.0
@@ -200,14 +176,14 @@ def test_streamlit_restores_pre_stack_session_on_rerun():
     photo = np.full((3, 5, 3), 100, dtype=np.uint8)
     app = AppTest.from_file(APP_FILE, default_timeout=20).run()
     app.file_uploader[0].set_value(("legacy.png", export_image(photo, "PNG"), "image/png")).run()
-    first = sepia.apply(photo)
-    second = sepia.apply(first)
+    first = sketch.apply(photo)
+    second = sketch.apply(first)
     app.session_state.editing = LegacyEditingSession(photo, [
-        SimpleNamespace(name="Sepia Filter", parameters={}, image=first),
-        SimpleNamespace(name="Sepia Filter", parameters={}, image=second, processing_seconds=0.001),
+        SimpleNamespace(name="Pencil Sketch Effect", parameters={}, image=first),
+        SimpleNamespace(name="Pencil Sketch Effect", parameters={}, image=second, processing_seconds=0.001),
     ])
 
-    app.selectbox[0].set_value("sepia").run()
+    app.selectbox[0].set_value("sketch").run()
     assert not app.error and not app.exception
     assert [item.value for item in app.sidebar.caption] == [
         "Enable to apply multiple filters on top of each other.",
@@ -248,7 +224,7 @@ def test_streamlit_controls_and_upload_replacement(monkeypatch):
     assert [checkbox.label for checkbox in app.checkbox] == ["Stack Filters"]
     assert app.checkbox(key="stack_filters").value is False
     assert any(item.value == "Enable to apply multiple filters on top of each other." for item in app.caption)
-    app.selectbox[0].set_value("sepia").run()
+    app.selectbox[0].set_value("sketch").run()
 
     def upload(image, name):
         app.file_uploader[0].set_value((name, export_image(image, "PNG"), "image/png")).run()
@@ -256,23 +232,23 @@ def test_streamlit_controls_and_upload_replacement(monkeypatch):
 
     upload(photo, "first.png")
     assert not app.exception
-    assert app.slider[0].value == app.slider[1].value == 1.0
+    assert app.slider[0].value == 15 and app.slider[1].value == 1.0
 
     def click(label):
         button = next(button for button in app.button if button.label == label)
         button.click().run()
         assert not app.exception
 
-    app.slider[0].set_value(0.5).run()
+    app.slider[1].set_value(0.5).run()
     assert not app.session_state.editing.history
     click("Apply Filter")
-    first = sepia.apply(photo, intensity=0.5)
+    first = sketch.apply(photo, intensity=0.5)
     np.testing.assert_array_equal(app.session_state.editing.current, first)
     click("Reset Parameters")
-    assert app.slider[0].value == 1.0
+    assert app.slider[1].value == 1.0
     assert len(app.session_state.editing.history) == 1
     click("Apply Filter")
-    second = sepia.apply(photo)
+    second = sketch.apply(photo)
     np.testing.assert_array_equal(app.session_state.editing.current, second)
     assert len(app.session_state.editing.applied_filters) == 1
     np.testing.assert_array_equal(load_image(downloads["Download PNG"]()), second)
@@ -282,10 +258,10 @@ def test_streamlit_controls_and_upload_replacement(monkeypatch):
     np.testing.assert_array_equal(app.session_state.editing.current, second)
     assert len(app.session_state.editing.applied_filters) == 1
     click("Apply Filter")
-    stacked = sepia.apply(second)
+    stacked = sketch.apply(second)
     np.testing.assert_array_equal(app.session_state.editing.current, stacked)
     assert len(app.session_state.editing.applied_filters) == 2
-    assert sum(item.value == "2. Sepia Filter" for item in app.markdown) == 2
+    assert sum(item.value == "2. Pencil Sketch Effect" for item in app.markdown) == 2
 
     app.checkbox(key="stack_filters").uncheck().run()
     np.testing.assert_array_equal(app.session_state.editing.current, stacked)
@@ -293,7 +269,7 @@ def test_streamlit_controls_and_upload_replacement(monkeypatch):
     click("Apply Filter")
     np.testing.assert_array_equal(app.session_state.editing.current, second)
     assert len(app.session_state.editing.applied_filters) == 1
-    assert all(item.value != "2. Sepia Filter" for item in app.markdown)
+    assert all(item.value != "2. Pencil Sketch Effect" for item in app.markdown)
     total_ms = app.session_state.editing.applied_filters[0].processing_seconds * 1000
     assert any(f"**Total filter processing time**  {total_ms:.2f} ms" in item.value for item in app.markdown)
     np.testing.assert_array_equal(load_image(downloads["Download PNG"]()), second)
