@@ -1,0 +1,40 @@
+.stApp {
+    background: radial-gradient(ellipse at top right, #25213f 0%, transparent 48%), #101322;
+}
+[data-testid="stHeader"] {
+    background: transparent;
+}
+[data-testid="stSidebar"] {
+    background: linear-gradient(165deg, #1e223a, #151928 72%);
+    border-right: 1px solid #37344c;
+}
+.block-container {
+    padding-top: 3.75rem;
+    padding-bottom: 3rem;
+}
+.studio-header {
+    padding: 1.35rem 1.6rem;
+    border: 1px solid #49405d;
+    border-radius: 1.1rem;
+    background: linear-gradient(115deg, #30214b, #232a4b 65%, #39243f);
+}
+.studio-header h1 {
+    margin: .15rem 0 .35rem;
+    padding: 0;
+    font-size: clamp(2rem, 5vw, 3.15rem);
+}
+.studio-header p {
+    margin: 0;
+    color: #e3daef;
+}
+.studio-header .studio-label {
+    color: #dfb7ff;
+    font-weight: 650;
+}
+[data-testid="stImage"] img {
+    border-radius: .65rem;
+}
+[data-testid="stFileUploaderDropzone"] {
+    border: 1px dashed #746497;
+    border-radius: .75rem;
+}

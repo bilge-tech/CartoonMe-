@@ -1,0 +1,7 @@
+streamlit>=1.56,<2
+numpy>=2,<3
+Pillow>=11,<13
+opencv-python>=4.10,<5
+
+# Automated tests
+pytest>=8,<10
