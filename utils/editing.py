@@ -17,6 +17,9 @@ class Edit:
     starts_new_stack: bool = False
 
 
+MAX_HISTORY = 25
+
+
 @dataclass
 class EditingSession:
     original: np.ndarray
@@ -70,6 +73,8 @@ class EditingSession:
             selected_filter.metadata["name"], parameters.copy(), result, elapsed,
             starts_new_stack=not stack,
         ))
+        if len(self.history) > MAX_HISTORY:
+            del self.history[:-MAX_HISTORY]
 
     def undo(self):
         if self.history:

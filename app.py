@@ -1,10 +1,22 @@
-"""Streamlit workspace for uploading, editing, and exporting photographs."""
+"""Streamlit workspace for uploading, editing, analyzing, and playing with DIP filters."""
 
 from pathlib import Path
 
 import streamlit as st
 
-from analysis import describe_histograms, intensity_histogram
+from analysis import (
+    describe_histograms,
+    edge_density,
+    intensity_histogram,
+    rgb_channel_means,
+    unique_color_count,
+)
+from game import (
+    PRESETS,
+    evaluate_attempt,
+    generate_challenge,
+    prepare_game_image,
+)
 from utils.editing import EditingSession
 from utils.filter_loader import discover_filters
 from utils.image_utils import export_image, load_image
@@ -22,6 +34,8 @@ def sync_upload(uploaded, state):
     state.upload_identity = identity
     state.editing = None
     state.upload_error = None
+    state.sniper_challenge = None
+    state.sniper_result = None
     if uploaded is not None:
         try:
             state.editing = EditingSession(load_image(uploaded.getvalue()))
@@ -36,11 +50,12 @@ def reset_parameters(filter_id, specs):
         st.session_state[f"parameter:{filter_id}:{name}"] = value
 
 
-def render_parameters(filter_id, specs):
-    saved = st.session_state.filter_parameters.setdefault(filter_id, {})
-    st.markdown("**Filter Settings**")
+def render_parameters(filter_id, specs, *, key_prefix="parameter", store=None):
+    saved = store if store is not None else st.session_state.filter_parameters.setdefault(filter_id, {})
+    if key_prefix == "parameter":
+        st.markdown("**Filter Settings**")
     for name, spec in specs.items():
-        key = f"parameter:{filter_id}:{name}"
+        key = f"{key_prefix}:{filter_id}:{name}"
         if key not in st.session_state:
             st.session_state[key] = saved.get(name, spec["default"])
         kind = spec["type"]
@@ -77,6 +92,10 @@ def render_controls(registry, errors):
             "Filters", list(ready), format_func=lambda key: ready[key].metadata["name"],
         )
         selected = ready[filter_id]
+        techniques = ", ".join(selected.metadata["techniques"])
+        st.markdown(f"*{selected.metadata['description']}*")
+        if techniques:
+            st.markdown(f"**DIP:** {techniques}")
         specs = selected.metadata["parameters"]
         parameters = render_parameters(filter_id, specs)
         stack = st.checkbox("Stack Filters", key="stack_filters", value=False)
@@ -125,6 +144,29 @@ def render_analysis(editing):
     st.caption("Both curves share the same axes. Higher intensities represent lighter pixels.")
     st.write(describe_histograms(original_histogram, processed_histogram))
 
+    orig_colors = unique_color_count(original)
+    proc_colors = unique_color_count(processed)
+    orig_edges = edge_density(original)
+    proc_edges = edge_density(processed)
+    orig_rgb = rgb_channel_means(original)
+    proc_rgb = rgb_channel_means(processed)
+
+    col_colors, col_edges, col_rgb = st.columns(3)
+    col_colors.metric(
+        "Unique Colors", f"{proc_colors:,}",
+        delta=f"{proc_colors - orig_colors:+,} vs original",
+    )
+    col_edges.metric(
+        "Edge Density", f"{proc_edges:.2f}%",
+        delta=f"{proc_edges - orig_edges:+.2f}%",
+    )
+    col_rgb.metric(
+        "Mean RGB (Processed)",
+        f"{proc_rgb[0]:.0f} / {proc_rgb[1]:.0f} / {proc_rgb[2]:.0f}",
+        delta=f"Orig: {orig_rgb[0]:.0f}/{orig_rgb[1]:.0f}/{orig_rgb[2]:.0f}",
+        delta_color="off",
+    )
+
     original_height, original_width = original.shape[:2]
     height, width = processed.shape[:2]
     st.write(f"**Original dimensions**  {original_width} × {original_height} px")
@@ -151,7 +193,28 @@ def render_history(editing, *, include_timing=False):
             st.caption(" · ".join(details))
 
 
-def render_workspace(editing, filename):
+def render_presets(editing, registry):
+    ready = {key: item for key, item in registry.items() if item.metadata["status"] == "ready"}
+    available = {
+        name: steps for name, steps in PRESETS.items()
+        if all(filter_id in ready for filter_id, _ in steps)
+    }
+    if not available:
+        return
+    with st.expander("Quick Presets (Live Battle)"):
+        cols = st.columns(len(available))
+        for col, (preset_name, steps) in zip(cols, available.items()):
+            chain = " → ".join(ready[fid].metadata["name"].replace(" Effect", "").replace(" Filter", "") for fid, _ in steps)
+            if col.button(preset_name, help=chain, disabled=editing is None, width="stretch"):
+                try:
+                    for idx, (fid, params) in enumerate(steps):
+                        editing.apply(ready[fid], params, stack=(idx > 0))
+                    st.rerun()
+                except Exception as exc:
+                    st.error(f"Could not apply preset {preset_name}: {exc}")
+
+
+def render_workspace(editing, filename, registry):
     original, processed = st.columns(2)
     original_image = editing.original if editing is not None else None
     processed_image = editing.current if editing is not None else None
@@ -178,11 +241,106 @@ def render_workspace(editing, filename):
                 on_click="ignore", width="stretch",
             )
 
+    render_presets(editing, registry)
+
     st.subheader("Applied Filters")
     render_history(editing)
 
     with st.expander("Technical Analysis"):
         render_analysis(editing)
+
+
+def render_parameter_sniper(editing, registry):
+    state = st.session_state
+    st.subheader("Parameter Sniper — Match the Target Image")
+    st.write(
+        "Reverse-engineer the hidden DIP filter settings to match the target image. "
+        "Your score combines Structural Similarity (SSIM, 70%) and Grayscale Histogram Similarity (30%)."
+    )
+
+    if editing is None:
+        st.info("Upload a JPG or PNG photo in the left sidebar to play Parameter Sniper.")
+        return
+
+    ready = {key: item for key, item in registry.items() if item.metadata["status"] == "ready"}
+    if not ready:
+        st.info("No ready filters available for the game.")
+        return
+
+    best_score = state.get("sniper_best_score", 0.0)
+    rounds_played = state.get("sniper_rounds", 0)
+    ctrl_left, ctrl_mid, ctrl_right = st.columns([2, 1, 1])
+    difficulty = ctrl_left.radio(
+        "Difficulty",
+        ["Easy (Filter Shown)", "Hard (Filter Hidden)"],
+        horizontal=True,
+        key="sniper_difficulty",
+    )
+    if ctrl_mid.button("Start New Round", type="primary", width="stretch"):
+        game_img = prepare_game_image(editing.original, max_side=600)
+        mode = "Easy" if difficulty.startswith("Easy") else "Hard"
+        state.sniper_game_image = game_img
+        state.sniper_challenge = generate_challenge(game_img, ready, difficulty=mode)
+        state.sniper_result = None
+        state.sniper_params = {}
+        # Clear previous round slider keys so new round starts from defaults.
+        for key in [k for k in state if k.startswith("sniper:")]:
+            del state[key]
+        st.rerun()
+    ctrl_right.metric("Best Score", f"{best_score:.1f} / 100", delta=f"{rounds_played} rounds", delta_color="off")
+
+    challenge = state.get("sniper_challenge")
+    if challenge is None:
+        st.caption("Click **Start New Round** to generate a secret target image from your uploaded photo.")
+        return
+
+    game_img = state.sniper_game_image
+    if challenge.difficulty == "Easy":
+        chosen_id = challenge.filter_id
+        st.markdown(f"**Target Filter:** `{challenge.filter_name}` — tune the parameters below to match the target.")
+    else:
+        chosen_id = st.selectbox(
+            "Guess the Filter",
+            list(ready),
+            format_func=lambda key: ready[key].metadata["name"],
+            key="sniper_filter_guess",
+        )
+
+    chosen_filter = ready[chosen_id]
+    sniper_store = state.setdefault("sniper_params", {}).setdefault(chosen_id, {})
+    attempt_params = render_parameters(
+        chosen_id, chosen_filter.metadata["parameters"],
+        key_prefix="sniper", store=sniper_store,
+    )
+    candidate_img = chosen_filter.apply(game_img.copy(), **attempt_params)
+
+    target_col, attempt_col = st.columns(2)
+    with target_col.container(border=True):
+        st.subheader("Secret Target")
+        st.image(challenge.target_image, width="stretch")
+    with attempt_col.container(border=True):
+        st.subheader("Your Live Attempt")
+        st.image(candidate_img, width="stretch")
+
+    if st.button("Submit Attempt", type="primary", width="stretch"):
+        result = evaluate_attempt(challenge, candidate_img, chosen_id)
+        state.sniper_result = result
+        state.sniper_rounds = state.get("sniper_rounds", 0) + 1
+        state.sniper_best_score = max(state.get("sniper_best_score", 0.0), result.score)
+
+    result = state.get("sniper_result")
+    if result is not None:
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Match Score", f"{result.score:.1f} / 100")
+        m2.metric("Rating", result.rating)
+        m3.metric("SSIM", f"{result.ssim:.3f}")
+        m4.metric("Histogram Match", f"{result.histogram_similarity:.1f}%")
+
+        secret_summary = ", ".join(f"{k}={v}" for k, v in challenge.secret_params.items())
+        if result.matched_filter:
+            st.success(f"Filter matched! Secret target: **{challenge.filter_name}** ({secret_summary})")
+        else:
+            st.warning(f"Filter mismatch. Secret target was **{challenge.filter_name}** ({secret_summary})")
 
 
 def main():
@@ -192,13 +350,18 @@ def main():
         <header class="studio-header">
             <p class="studio-label">Creative Photo Studio</p>
             <h1>Cartoon Me!</h1>
-            <p>Transform your photos with classic image processing filters.</p>
+            <p>Transform your photos with classical digital image processing filters and test your eye in Parameter Sniper.</p>
         </header>
     """)
     registry, errors = discover_filters()
     with st.sidebar:
         editing, filename = render_controls(registry, errors)
-    render_workspace(editing, filename)
+
+    tab_studio, tab_game = st.tabs(["Photo Studio", "Parameter Sniper Game"])
+    with tab_studio:
+        render_workspace(editing, filename, registry)
+    with tab_game:
+        render_parameter_sniper(editing, registry)
 
 
 if __name__ == "__main__":
