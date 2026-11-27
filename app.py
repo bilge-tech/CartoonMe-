@@ -11,7 +11,7 @@ from analysis import (
     rgb_channel_means,
     unique_color_count,
 )
-from presets import PRESETS
+from presenter_notes import NOTES
 from utils.editing import EditingSession
 from utils.filter_loader import discover_filters
 from utils.image_utils import export_image, fit_within, load_image
@@ -28,7 +28,8 @@ CATEGORIES = {
     "Creative Effects": "🎨 Creative Effects",
 }
 ALL_EFFECTS = "🗂️ All Effects"
-GALLERY = ("astronaut_chawla", "eiffel_tower", "cat", "astronaut_jemison", "mona_lisa", "artemis_crew")
+STUDIO = "🎨 Studio"
+GAME = "🎮 Find the Painting"
 
 
 def sync_upload(uploaded, state):
@@ -133,9 +134,13 @@ def render_controls(registry, errors):
     filter_id = st.selectbox("Effect", list(shown), format_func=lambda key: shown[key].metadata["name"])
     selected = shown[filter_id]
     st.markdown(f"*{selected.metadata['description']}*")
-    if selected.metadata["techniques"]:
+    note = NOTES.get(filter_id)
+    if note or selected.metadata["techniques"]:
         with st.expander("How it works"):
-            st.markdown("\n".join(f"- {technique}" for technique in selected.metadata["techniques"]))
+            if note:
+                st.markdown("\n".join(f"{i}. {step}" for i, step in enumerate(note["steps"], start=1)))
+            if selected.metadata["techniques"]:
+                st.markdown("**DIP techniques:** " + ", ".join(selected.metadata["techniques"]))
     sample = RECOMMENDED_PHOTO.get(filter_id)
     if sample in available("photos"):
         st.button(f"🖼️ Try it on a sample photo: {PHOTOS[sample]}", key="try_sample",
@@ -155,6 +160,11 @@ def render_controls(registry, errors):
             editing.apply(selected, parameters, stack=stack_enabled())
         except Exception as exc:
             st.error(f"Could not apply {selected.metadata['name']}: {exc}")
+        else:
+            state.applied_count = state.get("applied_count", 0) + 1
+            state.animate_result = True
+            seconds = editing.history[-1].processing_seconds
+            st.toast(f"✨ {selected.metadata['name']} applied in {seconds * 1000:.0f} ms")
     st.checkbox("Stack Filters", key="stack_filters", value=False)
     st.caption("Enable to apply multiple filters on top of each other.")
 
@@ -243,51 +253,90 @@ def render_history(editing, *, include_timing=False):
             st.caption(" · ".join(details))
 
 
-def render_presets(editing, registry):
-    ready = {key: item for key, item in registry.items() if item.metadata["status"] == "ready"}
-    available_presets = {
-        name: steps for name, steps in PRESETS.items()
-        if all(filter_id in ready for filter_id, _ in steps)
-    }
-    if not available_presets:
+def render_library(title):
+    """Every bundled photo as a clickable card: the start screen and the photo library."""
+    st.markdown(title)
+    photos = list(available("photos"))
+    per_row = 6
+    for start in range(0, len(photos), per_row):
+        row = photos[start:start + per_row]
+        for column, key in zip(st.columns(per_row), row):
+            photo = load_sample("photos", key, max_side=320)
+            side = min(photo.shape[:2])
+            top, left = (photo.shape[0] - side) // 3, (photo.shape[1] - side) // 2
+            column.image(photo[top:top + side, left:left + side], caption=PHOTOS[key], width="stretch")
+            column.button("Use this photo", key=f"gallery_{key}", on_click=use_sample, args=(key,), width="stretch")
+
+
+def render_explanation(editing, registry):
+    """Presenter notes for the effects that produced the current result."""
+    names = {item.metadata["name"]: key for key, item in registry.items()}
+    applied = [names[edit.name] for edit in editing.applied_filters if edit.name in names]
+    notes = [(key, NOTES[key]) for key in dict.fromkeys(applied) if key in NOTES]
+    if not notes:
         return
-    st.markdown("**⚡ Quick Styles** — one click, several filters (handy in the live battle)")
-    cols = st.columns(len(available_presets))
-    for col, (preset_name, steps) in zip(cols, available_presets.items()):
-        chain = " → ".join(ready[fid].metadata["name"].replace(" Effect", "") for fid, _ in steps)
-        if col.button(preset_name, help=chain, disabled=editing is None, width="stretch"):
-            try:
-                for idx, (fid, params) in enumerate(steps):
-                    editing.apply(ready[fid], params, stack=(idx > 0))
-                st.rerun()
-            except Exception as exc:
-                st.error(f"Could not apply preset {preset_name}: {exc}")
+    with st.container(border=True):
+        st.markdown("#### 🗣️ How it works")
+        for key, note in notes:
+            st.markdown(f"**{registry[key].metadata['name']}** — {note['pitch']}")
+            st.markdown("\n".join(f"{i}. {step}" for i, step in enumerate(note["steps"], start=1)))
 
 
-def render_gallery():
-    """Empty state: pick a bundled photo to start right away."""
-    st.markdown("#### 👋 Start by uploading a photo in the sidebar — or pick one of these:")
-    photos = [key for key in GALLERY if key in available("photos")]
-    for column, key in zip(st.columns(len(photos)), photos):
-        photo = load_sample("photos", key, max_side=320)
-        side = min(photo.shape[:2])
-        top, left = (photo.shape[0] - side) // 3, (photo.shape[1] - side) // 2
-        column.image(photo[top:top + side, left:left + side], caption=PHOTOS[key], width="stretch")
-        column.button("Use this photo", key=f"gallery_{key}", on_click=use_sample, args=(key,), width="stretch")
+def set_presenting(value):
+    st.session_state.presenting = value
+
+
+def render_presentation(editing, registry):
+    """Projector view: big before/after and the explanation; everything else is hidden."""
+    # Hide the sidebar (and its open/close arrow) while presenting.
+    st.html("""<style>
+        [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"] { display: none; }
+    </style>""")
+    st.button("✖ Exit presentation", key="exit_presentation", on_click=set_presenting, args=(False,))
+    if editing is None:
+        st.info("Load a photo and apply an effect first; then the result is shown here, large.")
+        return
+    original, processed = st.columns(2)
+    with original.container(border=True):
+        st.subheader("Before")
+        st.image(editing.original, width="stretch")
+    with processed.container(border=True):
+        st.subheader("After")
+        st.image(editing.current, width="stretch")
+    with st.container(key="presenter"):
+        render_explanation(editing, registry)
+
+
+def go_to(view):
+    st.session_state.view = view
+
+
+def render_game_card():
+    with st.container(border=True):
+        text, action = st.columns([3, 1], vertical_alignment="center")
+        text.markdown(
+            "#### 🎮 Find the Painting\n"
+            "A photo borrows the colours of a famous painting. Can the audience guess which one?"
+        )
+        action.button("Play now →", key="open_game", type="primary", on_click=go_to, args=(GAME,), width="stretch")
 
 
 def render_workspace(editing, filename, registry):
+    state = st.session_state
     if editing is None:
-        render_gallery()
+        render_library("#### 👋 Upload a photo in the sidebar — or pick one of ours:")
+        render_game_card()
     else:
+        animate = state.pop("animate_result", False)
         original, processed = st.columns(2)
-        for column, title, image in (
-            (original, "Original", editing.original),
-            (processed, "Result", editing.current),
-        ):
-            with column.container(border=True):
-                st.subheader(title)
-                st.image(image, width="stretch")
+        with original.container(border=True):
+            st.subheader("Original")
+            st.image(editing.original, width="stretch")
+        # A new key re-mounts the container, which replays the CSS reveal animation.
+        result_key = f"result-fresh-{state.get('applied_count', 0)}" if animate else "result"
+        with processed.container(border=True, key=result_key):
+            st.subheader("Result")
+            st.image(editing.current, width="stretch")
 
         png, jpg = st.columns(2)
         for column, label, extension, fmt, mime in (
@@ -299,7 +348,10 @@ def render_workspace(editing, filename, registry):
                 file_name=f"{filename}-processed.{extension}", mime=mime,
                 on_click="ignore", width="stretch",
             )
-        render_presets(editing, registry)
+        render_explanation(editing, registry)
+        render_game_card()
+        with st.expander("📷 Photo library — switch to another photo"):
+            render_library("Pick any bundled photo; the current edits are replaced.")
 
     st.subheader("Applied Filters")
     render_history(editing)
@@ -322,11 +374,19 @@ def main():
     with st.sidebar:
         editing, filename = render_controls(registry, errors)
 
-    tab_studio, tab_painting = st.tabs(["Photo Studio", "Find the Painting"])
-    with tab_studio:
-        render_workspace(editing, filename, registry)
-    with tab_painting:
+    if st.session_state.get("presenting"):
+        render_presentation(editing, registry)
+        return
+    navigation, presenting = st.columns([4, 1], vertical_alignment="center")
+    with navigation:
+        view = st.radio("View", [STUDIO, GAME], horizontal=True, key="view", label_visibility="collapsed")
+    presenting.button("🖥️ Presentation mode", key="start_presentation", on_click=set_presenting,
+                      args=(True,), width="stretch", help="Hide the controls and show the result large.")
+    if view == GAME:
+        st.button("← Back to the studio", key="back_to_studio", on_click=go_to, args=(STUDIO,))
         render_painting_game(editing)
+    else:
+        render_workspace(editing, filename, registry)
 
 
 if __name__ == "__main__":

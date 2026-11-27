@@ -14,7 +14,10 @@ Cartoon Me! is a local, offline interactive photo studio for exploring how class
   - **Cartoon Worlds**: Cartoon Night, Spider-Verse Comic, Studio Ghibli.
   - **Creative Effects**: Painting Palette, Time Machine, Neon Glow, Pop Art.
 - Start without a photo: pick one from the sample gallery, or press **Try it on a sample photo** to load the bundled photo on which the selected effect looks its best. See [docs/FILTER_TECHNIQUES.md](docs/FILTER_TECHNIQUES.md) for a step-by-step explanation of every technique.
-- Stack multiple filters in sequence or apply one-click **Quick Presets** for timed live-competition workflows. Review applied steps, undo, reset the image, or restore default parameters.
+- Stack multiple filters in sequence, review the applied steps, undo, reset the image, or restore default parameters. A short reveal animation and a notification with the processing time mark every new result.
+- **Photo library:** every bundled photo is one click away, on the start screen and in the studio.
+- **Presentation mode:** the 🖥️ button above the studio hides every control and shows only a large before/after view with the explanation, for the projector.
+- **Presenter notes:** under the result, a 🗣️ *How it works* card explains the applied effects in a few plain steps (texts in `presenter_notes.py`).
 - Play the audience game **Find the Painting** with bundled public-domain sample images or your own photo.
 - Download the processed image as PNG or JPEG and inspect its technical analysis. Photos larger than 1600 px are downscaled on upload so filters stay fast.
 
@@ -89,7 +92,7 @@ Open the local address printed by Streamlit, usually `http://localhost:8501`. To
 ├── app.py
 ├── mini_games.py
 ├── mini_games_ui.py
-├── presets.py
+├── presenter_notes.py
 ├── README.md
 └── requirements.txt
 ```
@@ -98,7 +101,7 @@ Open the local address printed by Streamlit, usually `http://localhost:8501`. To
 - `filters/` contains one module per classical DIP filter. Underscore-prefixed files provide shared quantization and a starting template.
 - `utils/` handles dynamic filter discovery, image I/O, and bounded editing history.
 - `analysis.py` computes grayscale histograms, unique color count, edge density, and RGB channel means.
-- `presets.py` lists the curated **Quick Presets**.
+- `presenter_notes.py` holds the short plain-language explanation of every effect shown in the studio.
 - `mini_games.py` holds the rules and scoring of Find the Painting; `mini_games_ui.py` draws its tab.
 - `assets/samples/` contains redistributable sample paintings and photos; `utils/samples.py` loads them.
 - `tests/` contains automated unit and Streamlit `AppTest` integration tests.
@@ -118,11 +121,13 @@ Open the local address printed by Streamlit, usually `http://localhost:8501`. To
 | Painting Palette | Reinhard colour transfer: convert to LAB, then match each channel's mean and standard deviation to a bundled painting. | Painting, Colour Strength |
 | Time Machine | Four eras, each reusing one of our filters: gradient map to Prussian blue (1890s Cyanotype), sepia colour matrix + film grain + vignette (1920s), Pixel Art steps + Bayer dithering + 4-colour palette (1989 Handheld), Cartoon Me Pro with 8 colours (2020s Anime). | Era, Era Strength |
 
-## Stack Filters & Quick Presets
+## Stack Filters
 
-With **Stack Filters** off (default), **Apply Filter** starts from the original image. With it on, **Apply Filter** chains the effect onto the current processed image. **Quick Styles** provides four one-click multi-filter combinations (*Comic Noir*, *Cyber Arcade*, *Starry Toon*, *Wave Sketchbook*) for rapid exploration during timed live challenges.
+With **Stack Filters** off (default), **Apply Filter** starts from the original image. With it on, **Apply Filter** chains the effect onto the current processed image.
 
 ## Find the Painting (Audience Game)
+
+Open it from the **🎮 Find the Painting** switch at the top of the page or the *Play now* card in the studio.
 
 The tab keeps a scoreboard (score, correct answers, streak). Challenge images are computed live from the bundled samples or from the uploaded photo.
 

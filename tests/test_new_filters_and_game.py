@@ -1,4 +1,4 @@
-"""Tests for the Pop Art and Neon Glow filters, expanded analysis metrics, and Quick Presets."""
+"""Tests for the Pop Art and Neon Glow filters and the expanded analysis metrics."""
 
 from pathlib import Path
 
@@ -6,7 +6,6 @@ import numpy as np
 import pytest
 
 from analysis import edge_density, rgb_channel_means, unique_color_count
-from presets import PRESETS
 from utils.filter_loader import discover_filters
 
 APP_FILE = Path(__file__).resolve().parents[1] / "app.py"
@@ -59,32 +58,3 @@ def test_expanded_analysis_metrics():
     stripes[:, 16:] = 255
     assert unique_color_count(stripes) == 2
     assert edge_density(stripes) > 0.0
-
-
-def test_presets_run_end_to_end():
-    registry, _ = discover_filters()
-    small = np.random.default_rng(5).integers(0, 256, (48, 64, 3), dtype=np.uint8)
-
-    # Every curated preset must run cleanly end-to-end.
-    for preset_name, steps in PRESETS.items():
-        current = small.copy()
-        for filter_id, params in steps:
-            current = registry[filter_id].apply(current, **params)
-            assert current.shape == small.shape, preset_name
-            assert current.dtype == np.uint8, preset_name
-
-
-def test_streamlit_presets_flow():
-    from streamlit.testing.v1 import AppTest
-
-    from utils.image_utils import export_image
-
-    photo = np.random.default_rng(21).integers(0, 256, (48, 64, 3), dtype=np.uint8)
-    app = AppTest.from_file(APP_FILE, default_timeout=20).run()
-    app.file_uploader[0].set_value(("scene.png", export_image(photo, "PNG"), "image/png")).run()
-    assert not app.exception
-
-    # Apply a Quick Preset in Studio tab.
-    next(btn for btn in app.button if btn.label == "Comic Noir").click().run()
-    assert not app.exception
-    assert len(app.session_state.editing.applied_filters) == 2

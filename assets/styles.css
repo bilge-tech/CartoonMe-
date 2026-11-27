@@ -44,3 +44,52 @@
     font-size: 1.05rem;
     color: #dfb7ff;
 }
+/* View switcher: the radio buttons look like two large pills. */
+.st-key-view [role="radiogroup"] {
+    gap: .6rem;
+}
+.st-key-view [role="radiogroup"] label {
+    padding: .45rem 1.1rem;
+    border: 1px solid #49405d;
+    border-radius: 999px;
+    background: #1b2036;
+}
+.st-key-view [role="radiogroup"] label:has(input:checked) {
+    border-color: #be8bff;
+    background: #2e2450;
+}
+/* Apply animation: the new result wipes in from the left with a quick shine. */
+[class*="st-key-result-fresh"] {
+    position: relative;
+    overflow: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+    [class*="st-key-result-fresh"] [data-testid="stImage"] img {
+        animation: cm-reveal .8s ease-out;
+    }
+    [class*="st-key-result-fresh"]::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(100deg, transparent 20%, rgba(255, 240, 255, .55) 50%, transparent 80%);
+        transform: translateX(-110%);
+        animation: cm-shine .9s ease-out forwards;
+        pointer-events: none;
+    }
+}
+@keyframes cm-reveal {
+    0% { clip-path: inset(0 100% 0 0); filter: brightness(1.7) saturate(1.5); }
+    70% { filter: brightness(1.1); }
+    100% { clip-path: inset(0 0 0 0); filter: none; }
+}
+@keyframes cm-shine {
+    to { transform: translateX(110%); }
+}
+/* Presentation mode: larger text in the explanation card for the projector. */
+.st-key-presenter p, .st-key-presenter li {
+    font-size: 1.25rem;
+    line-height: 1.6;
+}
+.st-key-presenter h4 {
+    font-size: 1.6rem;
+}

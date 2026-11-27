@@ -118,6 +118,8 @@ def test_mini_game_tabs_play_in_the_app():
 
     app = AppTest.from_file(APP_FILE, default_timeout=60).run()
     assert not app.exception
+    app.button(key="open_game").click().run()  # The game card on the start screen.
+    assert app.session_state.view == "🎮 Find the Painting"
     app.button(key="mg_painting_new").click().run()
     assert not app.exception
 
@@ -216,3 +218,38 @@ def test_categories_gallery_and_sample_button():
     next(button for button in app.button if button.label == "Apply Filter").click().run()
     assert not app.exception
     assert app.session_state.editing.applied_filters[0].name == "Cartoon Night"
+
+
+def test_apply_animates_result_and_explains_the_effect():
+    from streamlit.testing.v1 import AppTest
+
+    from presenter_notes import NOTES
+
+    assert set(NOTES) == set(discover_filters()[0])
+    app = AppTest.from_file(APP_FILE, default_timeout=60).run()
+    app.button(key="gallery_astronaut_chawla").click().run()
+    next(button for button in app.button if button.label == "Apply Filter").click().run()
+    assert not app.exception
+    assert app.session_state.applied_count == 1
+    assert any("applied in" in toast.value for toast in app.toast)
+    assert any(item.value == "#### 🗣️ How it works" for item in app.markdown)
+    app.radio(key="view").set_value("🎮 Find the Painting").run()
+    app.button(key="back_to_studio").click().run()
+    assert app.session_state.view == "🎨 Studio"
+
+
+def test_presentation_mode_hides_controls_and_shows_the_result():
+    from streamlit.testing.v1 import AppTest
+
+    app = AppTest.from_file(APP_FILE, default_timeout=60).run()
+    app.button(key="gallery_cat").click().run()
+    next(button for button in app.button if button.label == "Apply Filter").click().run()
+    app.button(key="start_presentation").click().run()
+    assert app.session_state.presenting and not app.exception
+    labels = {button.label for button in app.main.button}
+    assert "✖ Exit presentation" in labels and "Download PNG" not in labels
+    assert [item.value for item in app.main.subheader] == ["Before", "After"]
+    assert any(item.value == "#### 🗣️ How it works" for item in app.markdown)
+    app.button(key="exit_presentation").click().run()
+    assert not app.session_state.presenting
+    assert [item.value for item in app.main.subheader][:2] == ["Original", "Result"]
