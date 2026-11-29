@@ -121,17 +121,18 @@ def render_painting_game(editing):
                           on_click=_new_painting_round, args=(editing, source), width="stretch")
     # A new key per round re-mounts the container, which plays the CSS slide-in animation.
     with st.container(key=f"mg-round-{state.get('mg_painting_count', 1)}"):
-        picture, choices = st.columns([1, 1], gap="large")
-        picture.image(fit_within(game_round.result, 520), caption="Which painting lent its colours?", width=340)
-        with choices:
-            for row in range(0, len(game_round.choices), 2):
-                for column, key in zip(st.columns(2), game_round.choices[row:row + 2]):
-                    column.image(_square(load_sample("paintings", key, max_side=260)), width=140)
-                    column.button(
-                        _choice_label(game_round, key), key=f"mg_painting_choice_{key}", width="stretch",
-                        help=PAINTINGS[key],
-                        disabled=game_round.solved, on_click=_answer_painting, args=(key,),
-                    )
+        original, recoloured = st.columns(2, gap="large")
+        original.image(fit_within(game_round.photo, 520), caption="Original photo", width=340)
+        recoloured.image(fit_within(game_round.result, 520), caption="Photo with the painting's colours", width=340)
+
+        st.markdown("**Which painting lent its colours?**")
+        for column, key in zip(st.columns(len(game_round.choices)), game_round.choices):
+            column.image(_square(load_sample("paintings", key, max_side=260)), width=140)
+            column.button(
+                _choice_label(game_round, key), key=f"mg_painting_choice_{key}", width="stretch",
+                help=PAINTINGS[key],
+                disabled=game_round.solved, on_click=_answer_painting, args=(key,),
+            )
 
         if game_round.solved:
             with st.expander("How does it work? (Reinhard colour transfer)"):

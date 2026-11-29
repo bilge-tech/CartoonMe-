@@ -5,9 +5,15 @@ gatherUsageStats = false
 address = "localhost"
 
 [theme]
-base = "dark"
-primaryColor = "#be8bff"
-backgroundColor = "#101322"
-secondaryBackgroundColor = "#191e32"
-textColor = "#f0edfa"
+base = "light"
+primaryColor = "#2A9D8F"
+backgroundColor = "#FAF8F3"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#2D2A26"
+borderColor = "#E8E2D9"
+showWidgetBorder = true
 font = "sans serif"
+
+[theme.sidebar]
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#E9F5F3"

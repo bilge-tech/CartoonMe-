@@ -1,12 +1,18 @@
-.stApp {
-    background: radial-gradient(ellipse at top right, #25213f 0%, transparent 48%), #101322;
+:root {
+    --cm-panel: #FFFFFF;
+    --cm-primary: #2A9D8F;
+    --cm-primary-hover: #21867A;
+    --cm-secondary: #E9F5F3;
+    --cm-warm: #EADBC8;
+    --cm-text: #2D2A26;
+    --cm-text-soft: #7A746D;
+    --cm-border: #E8E2D9;
 }
 [data-testid="stHeader"] {
     background: transparent;
 }
 [data-testid="stSidebar"] {
-    background: linear-gradient(165deg, #1e223a, #151928 72%);
-    border-right: 1px solid #37344c;
+    border-right: 1px solid var(--cm-border);
 }
 .block-container {
     padding-top: 3.75rem;
@@ -14,9 +20,9 @@
 }
 .studio-header {
     padding: .9rem 1.4rem;
-    border: 1px solid #49405d;
+    border: 1px solid var(--cm-border);
     border-radius: 1.1rem;
-    background: linear-gradient(115deg, #30214b, #232a4b 65%, #39243f);
+    background: linear-gradient(115deg, var(--cm-secondary), var(--cm-panel) 65%, var(--cm-warm));
 }
 .studio-header h1 {
     margin: .15rem 0 .35rem;
@@ -25,24 +31,47 @@
 }
 .studio-header p {
     margin: 0;
-    color: #e3daef;
+    color: var(--cm-text-soft);
 }
 .studio-header .studio-label {
-    color: #dfb7ff;
+    color: var(--cm-text);
     font-weight: 650;
 }
 [data-testid="stImage"] img {
     border-radius: .65rem;
 }
 [data-testid="stFileUploaderDropzone"] {
-    border: 1px dashed #746497;
+    border: 1px dashed var(--cm-primary);
     border-radius: .75rem;
 }
 [data-testid="stSidebar"] h3 {
     margin: 1.1rem 0 .2rem;
     padding: 0;
     font-size: 1.05rem;
-    color: #dfb7ff;
+    color: var(--cm-text);
+}
+.st-key-original,
+.st-key-result,
+.st-key-presenter-notes,
+.st-key-game-card,
+[class*="st-key-result-fresh"],
+[data-testid="stExpander"] details {
+    background-color: var(--cm-panel);
+    border-radius: .75rem;
+}
+[data-testid="stCaptionContainer"] p,
+[data-testid="stImageCaption"] {
+    color: var(--cm-text-soft);
+}
+button[data-testid="stBaseButton-primary"]:enabled {
+    background-color: var(--cm-primary);
+    border-color: var(--cm-primary);
+    color: var(--cm-text);
+}
+button[data-testid="stBaseButton-primary"]:enabled:hover {
+    background-color: var(--cm-primary-hover);
+    border-color: var(--cm-primary-hover);
+    color: var(--cm-panel);
 }
 /* View switcher: the radio buttons look like two large pills. */
 .st-key-view [role="radiogroup"] {
@@ -50,13 +79,13 @@
 }
 .st-key-view [role="radiogroup"] label {
     padding: .45rem 1.1rem;
-    border: 1px solid #49405d;
+    border: 1px solid var(--cm-border);
     border-radius: 999px;
-    background: #1b2036;
+    background: var(--cm-panel);
 }
 .st-key-view [role="radiogroup"] label:has(input:checked) {
-    border-color: #be8bff;
-    background: #2e2450;
+    border-color: var(--cm-primary);
+    background: var(--cm-secondary);
 }
 /* Apply animation: the new result wipes in from the left with a quick shine. */
 [class*="st-key-result-fresh"] {
@@ -71,7 +100,7 @@
         content: "";
         position: absolute;
         inset: 0;
-        background: linear-gradient(100deg, transparent 20%, rgba(255, 240, 255, .55) 50%, transparent 80%);
+        background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, .55) 50%, transparent 80%);
         transform: translateX(-110%);
         animation: cm-shine .9s ease-out forwards;
         pointer-events: none;

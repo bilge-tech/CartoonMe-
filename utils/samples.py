@@ -1,6 +1,6 @@
 """Bundled sample photos and paintings for the mini-games and the Painting Palette filter.
 
-The images live in ``assets/samples`` (see ``assets/samples/CREDITS.md`` for sources and
+The images live in ``assets/samples`` (see ``assets/samples/CREDITS.txt`` for sources and
 licences). They are inputs only: every game result is computed live by the filters.
 """
 

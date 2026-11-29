@@ -275,7 +275,7 @@ def render_explanation(editing, registry):
     notes = [(key, NOTES[key]) for key in dict.fromkeys(applied) if key in NOTES]
     if not notes:
         return
-    with st.container(border=True):
+    with st.container(border=True, key="presenter-notes"):
         st.markdown("#### 🗣️ How it works")
         for key, note in notes:
             st.markdown(f"**{registry[key].metadata['name']}** — {note['pitch']}")
@@ -287,7 +287,7 @@ def go_to(view):
 
 
 def render_game_card():
-    with st.container(border=True):
+    with st.container(border=True, key="game-card"):
         text, action = st.columns([3, 1], vertical_alignment="center")
         text.markdown(
             "#### 🎮 Find the Painting\n"
@@ -304,7 +304,7 @@ def render_workspace(editing, filename, registry):
     else:
         animate = state.pop("animate_result", False)
         original, processed = st.columns(2)
-        with original.container(border=True):
+        with original.container(border=True, key="original"):
             st.subheader("Original")
             st.image(editing.original, width="stretch")
         # A new key re-mounts the container, which replays the CSS reveal animation.

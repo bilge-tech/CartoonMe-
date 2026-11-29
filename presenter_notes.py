@@ -1,7 +1,6 @@
 """Short, plain-language explanations of every effect, shown in the studio for presenting.
 
-Each entry has a one-sentence pitch and 3-4 steps. The full technical explanation (formulas,
-parameters, likely questions) lives in docs/FILTER_TECHNIQUES.md.
+Each entry has a one-sentence pitch and 3-4 steps.
 """
 
 NOTES = {
