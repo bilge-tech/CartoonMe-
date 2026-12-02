@@ -11,11 +11,12 @@ from mini_games import (
     GAME_SIDE,
     Scoreboard,
     answer_round,
+    draw_from_deck,
     new_painting_round,
     random_sample_photo,
 )
 from utils.image_utils import fit_within
-from utils.samples import PAINTINGS, load_sample
+from utils.samples import PAINTINGS, available, load_sample
 
 SAMPLE = "Sample photo"
 UPLOADED = "My uploaded photo"
@@ -50,17 +51,26 @@ def _photo_source(editing, key):
     return st.radio("Photo", [SAMPLE, UPLOADED], horizontal=True, key=key)
 
 
-def _game_photo(editing, source):
+def _game_photo(editing, source, rng):
     if source == UPLOADED and editing is not None:
         return fit_within(editing.original, GAME_SIDE)
-    return random_sample_photo(_rng())[1]
+    # Never the same sample photo twice in a row.
+    key, photo = random_sample_photo(rng, exclude=st.session_state.get("mg_last_photo"))
+    st.session_state.mg_last_photo = key
+    return photo
 
 
 # --- Find the Painting ------------------------------------------------------------------
 
 def _new_painting_round(editing, source):
     state = st.session_state
-    state.mg_painting_round = new_painting_round(_game_photo(editing, source), _rng())
+    rng = _rng()
+    previous = state.get("mg_painting_round")
+    correct, state.mg_painting_deck = draw_from_deck(
+        state.get("mg_painting_deck", []), list(available("paintings")), rng,
+        last=previous.painting if previous is not None else None,
+    )
+    state.mg_painting_round = new_painting_round(_game_photo(editing, source, rng), rng, correct=correct)
     state.mg_painting_count = state.get("mg_painting_count", 0) + 1
 
 
@@ -76,6 +86,7 @@ def _lab_table(photo, painting, result):
             "Image": label,
             "Mean L": round(float(mean[0]), 1), "Mean A": round(float(mean[1]), 1),
             "Mean B": round(float(mean[2]), 1), "Std L": round(float(std[0]), 1),
+            "Std A": round(float(std[1]), 1), "Std B": round(float(std[2]), 1),
         })
     return rows
 
@@ -143,6 +154,7 @@ def render_painting_game(editing):
                 st.write(
                     "The photo is converted to **LAB** (L = brightness, A = green↔red, B = blue↔yellow). "
                     "For each channel: `new = (pixel − photo mean) / photo std × painting std + painting mean`. "
-                    "The result's averages now match the painting's:"
+                    "The result's means and spreads (std) now closely match the painting's "
+                    "(not exactly: values are clipped to the valid colour range):"
                 )
                 st.dataframe(_lab_table(game_round.photo, painting, game_round.result), hide_index=True)

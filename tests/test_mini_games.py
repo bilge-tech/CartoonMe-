@@ -9,7 +9,7 @@ import pytest
 from filters import cartoon, time_machine
 from filters._color_transfer import lab_statistics, transfer_colors
 from filters._kmeans import kmeans_colors, posterize
-from mini_games import Scoreboard, answer_round, new_painting_round
+from mini_games import Scoreboard, answer_round, draw_from_deck, new_painting_round
 from utils.filter_loader import discover_filters
 from utils.image_utils import fit_within
 from utils.samples import PAINTINGS, PHOTOS, available, load_sample
@@ -111,6 +111,36 @@ def test_fit_within_never_enlarges():
     assert fit_within(image, 20).shape == (10, 20, 3)
 
 
+def test_deck_shows_every_painting_before_repeating():
+    pool = list(PAINTINGS)
+    for seed in range(20):
+        rng = np.random.default_rng(seed)
+        deck, drawn = [], []
+        for _ in range(3 * len(pool)):
+            key, deck = draw_from_deck(deck, pool, rng, last=drawn[-1] if drawn else None)
+            drawn.append(key)
+        # Each block of len(pool) draws is one full deck: every painting exactly once.
+        for start in range(0, len(drawn), len(pool)):
+            assert sorted(drawn[start:start + len(pool)]) == sorted(pool)
+        # Never the same painting twice in a row, not even where one deck ends and the next starts.
+        assert all(first != second for first, second in zip(drawn, drawn[1:]))
+
+
+def test_deck_skips_paintings_that_disappeared():
+    rng = np.random.default_rng(0)
+    key, deck = draw_from_deck(["gone", "the_kiss"], ["the_kiss", "the_scream"], rng)
+    assert (key, deck) == ("the_kiss", [])
+
+
+def test_round_uses_the_requested_answer():
+    rng = np.random.default_rng(2)
+    image = load_sample("photos", "cat", max_side=120)
+    painting_round = new_painting_round(image, rng, correct="night_watch")
+    assert painting_round.painting == "night_watch" and "night_watch" in painting_round.choices
+    with pytest.raises(KeyError):
+        new_painting_round(image, rng, correct="not_a_painting")
+
+
 def test_scoreboard_and_rounds():
     rng = np.random.default_rng(1)
     image = load_sample("photos", "einstein", max_side=120)
@@ -149,6 +179,16 @@ def test_mini_game_tabs_play_in_the_app():
     assert app.session_state.mg_painting_count == 2
     assert not app.session_state.mg_painting_round.solved
     assert app.session_state.mg_painting_board.rounds == 1
+    # Several more rounds: neither the painting nor the sample photo repeats back to back.
+    previous_photo = app.session_state.mg_last_photo
+    for _ in range(4):
+        current = app.session_state.mg_painting_round
+        app.button(key=f"mg_painting_choice_{current.painting}").click().run()
+        app.button(key="mg_painting_next").click().run()
+        new_round = app.session_state.mg_painting_round
+        assert new_round.painting != current.painting
+        assert app.session_state.mg_last_photo != previous_photo
+        previous_photo = app.session_state.mg_last_photo
 
 
 def test_large_upload_is_downscaled_with_a_notice():

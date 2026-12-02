@@ -64,11 +64,30 @@ def _pick_choices(rng, correct, pool):
     return [str(option) for option in options]
 
 
-def new_painting_round(photo, rng):
+def draw_from_deck(deck, pool, rng, last=None):
+    """Draw the next answer like a card from a shuffled deck; returns (key, remaining deck).
+
+    Every painting comes up once before any repeats. When the deck runs out it is reshuffled,
+    and if the new deck would start with ``last`` (the previous answer), that card is swapped
+    to the back so the same painting never appears twice in a row.
+    """
+    deck = [key for key in deck if key in pool]  # Drop paintings that are no longer on disk.
+    if not deck:
+        deck = [str(key) for key in rng.permutation(list(pool))]
+        if len(deck) > 1 and deck[0] == last:
+            deck[0], deck[-1] = deck[-1], deck[0]
+    return deck[0], deck[1:]
+
+
+def new_painting_round(photo, rng, correct=None):
+    """Build one round; ``correct`` picks the answer (random when omitted)."""
     paintings = list(available("paintings"))
     if len(paintings) < 2:
         raise ValueError("At least two sample paintings are needed for this game.")
-    correct = paintings[int(rng.integers(len(paintings)))]
+    if correct is None:
+        correct = paintings[int(rng.integers(len(paintings)))]
+    elif correct not in paintings:
+        raise KeyError(f"Unknown painting: {correct!r}")
     result = painting_palette.apply(photo, painting=PAINTINGS[correct])
     return PaintingRound(photo, correct, _pick_choices(rng, correct, paintings), result)
 
