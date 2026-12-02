@@ -14,6 +14,11 @@ the app is computed live by the filters.
 | `the_kiss.jpg` | Gustav Klimt, *The Kiss* (1908) | Public domain | [Commons](https://commons.wikimedia.org/wiki/File:The_Kiss_-_Gustav_Klimt_-_Google_Cultural_Institute.jpg) |
 | `impression_sunrise.jpg` | Claude Monet, *Impression, Sunrise* (1872) | Public domain | [Commons](https://commons.wikimedia.org/wiki/File:Monet_-_Impression,_Sunrise.jpg) |
 | `the_scream.jpg` | Edvard Munch, *The Scream* (1893) | Public domain | [Commons](https://commons.wikimedia.org/wiki/File:Edvard_Munch,_1893,_The_Scream,_oil,_tempera_and_pastel_on_cardboard,_91_x_73_cm,_National_Gallery_of_Norway.jpg) |
+| `night_watch.jpg` | Rembrandt van Rijn, *The Night Watch* (1642) | Public domain | [Commons](https://commons.wikimedia.org/wiki/File:The_Nightwatch_by_Rembrandt_-_Rijksmuseum.jpg) |
+| `birth_of_venus.jpg` | Sandro Botticelli, *The Birth of Venus* (c. 1485) | Public domain | [Commons](https://commons.wikimedia.org/wiki/File:Sandro_Botticelli_-_La_nascita_di_Venere_-_Google_Art_Project_-_edited.jpg) |
+| `water_lilies.jpg` | Claude Monet, *Water Lilies* (1906) | Public domain | [Commons](https://commons.wikimedia.org/wiki/File:Claude_Monet_-_Water_Lilies_-_1906,_Ryerson.jpg) |
+| `grande_jatte.jpg` | Georges Seurat, *A Sunday on La Grande Jatte* (1884) | Public domain | [Commons](https://commons.wikimedia.org/wiki/File:A_Sunday_on_La_Grande_Jatte,_Georges_Seurat,_1884.jpg) |
+| `composition_vii.jpg` | Wassily Kandinsky, *Composition VII* (1913), 1000 px preview | Public domain | [Commons](https://commons.wikimedia.org/wiki/File:Vassily_Kandinsky,_1913_-_Composition_7.jpg) |
 
 ## Photos (`photos/`)
 

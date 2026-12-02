@@ -19,6 +19,11 @@ PAINTINGS = {
     "the_kiss": "The Kiss (Klimt)",
     "impression_sunrise": "Impression, Sunrise (Monet)",
     "the_scream": "The Scream (Munch)",
+    "night_watch": "The Night Watch (Rembrandt)",
+    "birth_of_venus": "The Birth of Venus (Botticelli)",
+    "water_lilies": "Water Lilies (Monet)",
+    "grande_jatte": "A Sunday on La Grande Jatte (Seurat)",
+    "composition_vii": "Composition VII (Kandinsky)",
 }
 
 PHOTOS = {

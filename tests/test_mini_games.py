@@ -32,6 +32,21 @@ def test_all_bundled_samples_load():
     assert load_sample("photos", "cat", max_side=200).any()
 
 
+def test_bundled_paintings_have_distinct_colour_moods():
+    # The game shows only the LAB mean and spread of a painting, so two paintings with nearly the
+    # same statistics would give the same picture and an unfair round. The closest pair today
+    # (Girl with a Pearl Earring / The Night Watch) is 15.7 apart.
+    stats = {
+        key: np.concatenate([np.ravel(part) for part in lab_statistics(load_sample("paintings", key, max_side=400))])
+        for key in available("paintings")
+    }
+    keys = list(stats)
+    for i, first in enumerate(keys):
+        for second in keys[i + 1:]:
+            distance = np.linalg.norm(stats[first] - stats[second])
+            assert distance >= 15, f"{first} and {second} look too alike ({distance:.1f})"
+
+
 @pytest.mark.parametrize("filter_id", NEW_IDS)
 def test_new_filters_follow_the_contract(filter_id):
     registry, errors = discover_filters()
