@@ -101,6 +101,15 @@ def render_parameters(filter_id, specs, *, key_prefix="parameter", store=None):
     return saved
 
 
+def current_parameters(filter_id, specs):
+    """Slider values from the last run, for buttons drawn above the sliders."""
+    saved = st.session_state.filter_parameters.get(filter_id, {})
+    return {
+        name: st.session_state.get(f"parameter:{filter_id}:{name}", saved.get(name, spec["default"]))
+        for name, spec in specs.items()
+    }
+
+
 def render_controls(registry, errors):
     state = st.session_state
     if "filter_parameters" not in state:
@@ -134,6 +143,31 @@ def render_controls(registry, errors):
     filter_id = st.selectbox("Effect", list(shown), format_func=lambda key: shown[key].metadata["name"])
     selected = shown[filter_id]
     st.markdown(f"*{selected.metadata['description']}*")
+    # Apply sits right under the effect so it stays on screen on a 720 px projector; the
+    # sliders below it still decide the values, because their state survives from the last run.
+    specs = selected.metadata["parameters"]
+    st.markdown("### ③ Apply")
+    if st.button("Apply Filter", type="primary", disabled=editing is None, width="stretch"):
+        try:
+            editing.apply(selected, current_parameters(filter_id, specs), stack=stack_enabled())
+        except Exception as exc:
+            st.error(f"Could not apply {selected.metadata['name']}: {exc}")
+        else:
+            state.applied_count = state.get("applied_count", 0) + 1
+            state.animate_result = True
+            seconds = editing.history[-1].processing_seconds
+            st.toast(f"✨ {selected.metadata['name']} applied in {seconds * 1000:.0f} ms")
+    has_history = editing is not None and bool(editing.history)
+    undo, reset = st.columns(2)
+    if undo.button("Undo", disabled=not has_history, width="stretch"):
+        editing.undo()
+        st.rerun()
+    if reset.button("Reset Image", disabled=not has_history, width="stretch"):
+        editing.reset()
+        st.rerun()
+    st.checkbox("Stack Filters", key="stack_filters", value=False)
+    st.caption("Enable to apply multiple filters on top of each other.")
+
     note = NOTES.get(filter_id)
     if note or selected.metadata["techniques"]:
         with st.expander("How it works"):
@@ -146,36 +180,12 @@ def render_controls(registry, errors):
         st.button(f"🖼️ Try it on a sample photo: {PHOTOS[sample]}", key="try_sample",
                   on_click=use_sample, args=(sample,), width="stretch")
 
-    specs = selected.metadata["parameters"]
-    st.markdown("### ③ Settings")
-    parameters = render_parameters(filter_id, specs)
+    st.markdown("### ④ Fine-tune")
+    render_parameters(filter_id, specs)
     st.button(
         "Reset Parameters", on_click=reset_parameters, args=(filter_id, specs),
         disabled=not specs, width="stretch",
     )
-
-    st.markdown("### ④ Apply")
-    if st.button("Apply Filter", type="primary", disabled=editing is None, width="stretch"):
-        try:
-            editing.apply(selected, parameters, stack=stack_enabled())
-        except Exception as exc:
-            st.error(f"Could not apply {selected.metadata['name']}: {exc}")
-        else:
-            state.applied_count = state.get("applied_count", 0) + 1
-            state.animate_result = True
-            seconds = editing.history[-1].processing_seconds
-            st.toast(f"✨ {selected.metadata['name']} applied in {seconds * 1000:.0f} ms")
-    st.checkbox("Stack Filters", key="stack_filters", value=False)
-    st.caption("Enable to apply multiple filters on top of each other.")
-
-    has_history = editing is not None and bool(editing.history)
-    undo, reset = st.columns(2)
-    if undo.button("Undo", disabled=not has_history, width="stretch"):
-        editing.undo()
-        st.rerun()
-    if reset.button("Reset Image", disabled=not has_history, width="stretch"):
-        editing.reset()
-        st.rerun()
     if pending:
         with st.expander("Coming Soon"):
             for name in pending:

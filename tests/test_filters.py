@@ -119,7 +119,7 @@ def test_discovery_adds_new_filter_and_survives_broken_modules(tmp_path, monkeyp
     app.selectbox[0].set_value("test_filter").run()
     assert not app.exception
     assert app.slider[0].value == 2
-    assert app.checkbox[0].value is True
+    assert app.checkbox(key="parameter:test_filter:enabled").value is True
     assert app.selectbox[1].value == "A"
     assert len(app.warning) == 2
 

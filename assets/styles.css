@@ -14,20 +14,28 @@
 [data-testid="stSidebar"] {
     border-right: 1px solid var(--cm-border);
 }
+/* Less empty space above the sidebar, so Apply stays on a 720 px projector screen. */
+[data-testid="stSidebarHeader"] {
+    height: 2rem;
+    min-height: 2rem;
+}
+[data-testid="stSidebarUserContent"] {
+    padding-top: 0;
+}
 .block-container {
-    padding-top: 3.75rem;
+    padding-top: 2.75rem;
     padding-bottom: 3rem;
 }
 .studio-header {
-    padding: .9rem 1.4rem;
+    padding: .6rem 1.4rem;
     border: 1px solid var(--cm-border);
     border-radius: 1.1rem;
     background: linear-gradient(115deg, var(--cm-secondary), var(--cm-panel) 65%, var(--cm-warm));
 }
 .studio-header h1 {
-    margin: .15rem 0 .35rem;
+    margin: .05rem 0 .2rem;
     padding: 0;
-    font-size: clamp(1.8rem, 4vw, 2.4rem);
+    font-size: clamp(1.6rem, 3.2vw, 2.1rem);
 }
 .studio-header p {
     margin: 0;
@@ -39,6 +47,14 @@
 }
 [data-testid="stImage"] img {
     border-radius: .65rem;
+}
+/* Before/after photos: never taller than about half the screen, so a portrait photo
+   fits on a 720 px projector together with the header. */
+.st-key-original [data-testid="stImage"] img,
+.st-key-result [data-testid="stImage"] img,
+[class*="st-key-result-fresh"] [data-testid="stImage"] img {
+    max-height: 52vh;
+    object-fit: contain;
 }
 [data-testid="stFileUploaderDropzone"] {
     border: 1px dashed var(--cm-primary);
